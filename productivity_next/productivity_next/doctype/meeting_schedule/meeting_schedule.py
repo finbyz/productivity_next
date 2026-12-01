@@ -211,7 +211,7 @@ def _get_party_details(party=None, party_type="Customer", ignore_permissions=Fal
 	party = frappe.get_doc(party_type, party)
 	
 	set_address_details(out, party, party_type)
-	set_contact_details(out, party, party_type)
+	set_contact_details(out, party, party_type, ignore_permissions)
 	set_other_values(out, party, party_type)
 
 	return out
@@ -241,7 +241,7 @@ def set_address_details(out, party, party_type):
 	# address display
 	out.address_display = get_address_display(out[billing_address_field])
 
-def set_contact_details(out, party, party_type):
+def set_contact_details(out, party, party_type, ignore_permissions=False):
 
 	# organization_lead removed in V14
 	# if party_type == "Lead":
@@ -265,7 +265,22 @@ def set_contact_details(out, party, party_type):
 	out.contact_person = get_default_contact(party_type, party.name)
 	
 	if out.contact_person:
-		out.update(get_contact_details(out.contact_person))
+		if ignore_permissions:
+			# Frappe's get_contact_details always checks read on the Contact, and a Contact
+			# linked to a Customer (e.g. "Main Customer for Segments") then needs read on
+			# that Customer too. Users who may only select the party must still be able
+			# to save the meeting, so read the few fields directly.
+			contact = frappe.db.get_value(
+				"Contact", out.contact_person, ["full_name", "email_id", "mobile_no", "phone"], as_dict=True
+			) or {}
+			out.update({
+				"contact_display": contact.get("full_name"),
+				"contact_email": contact.get("email_id"),
+				"contact_mobile": contact.get("mobile_no"),
+				"contact_phone": contact.get("phone"),
+			})
+		else:
+			out.update(get_contact_details(out.contact_person))
 
 def set_other_values(out, party, party_type):
 	# copy
