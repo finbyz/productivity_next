@@ -304,3 +304,60 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 			return True
 
 	return False
+
+
+
+# Contacts of the meeting's party for users who may only select the party.
+# Frappe hides a Contact linked to a Customer (custom_reach_main_customer) from anyone
+# without read on that Customer, and fetching its email needs read on the Contact, so a
+# Projects User saw no contacts for the customer and got no email. These two calls show
+# and fill only Contacts linked to the party the user may select.
+
+def _can_use_party(party_type, party):
+	return bool(
+		party_type
+		and party
+		and frappe.db.exists(party_type, party)
+		and frappe.has_permission(party_type, "select", doc=party)
+	)
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def party_contact_query(doctype, txt, searchfield, start, page_len, filters):
+	filters = frappe.parse_json(filters) or {}
+	link_doctype = filters.get("link_doctype")
+	link_name = filters.get("link_name")
+	if not _can_use_party(link_doctype, link_name):
+		from frappe.contacts.doctype.contact.contact import contact_query
+
+		return contact_query(doctype, txt, searchfield, start, page_len, filters)
+	like = f"%{txt or ''}%"
+	return frappe.db.sql(
+		"""SELECT c.name, c.full_name, c.email_id
+		FROM `tabContact` c
+		JOIN `tabDynamic Link` dl ON dl.parent = c.name AND dl.parenttype = 'Contact'
+		WHERE dl.link_doctype = %(dt)s AND dl.link_name = %(dn)s
+			AND (c.name LIKE %(txt)s OR c.full_name LIKE %(txt)s OR c.email_id LIKE %(txt)s)
+		ORDER BY c.is_primary_contact DESC, c.full_name
+		LIMIT %(start)s, %(page_len)s""",
+		{"dt": link_doctype, "dn": link_name, "txt": like, "start": cint(start), "page_len": cint(page_len) or 20},
+	)
+
+
+@frappe.whitelist()
+def get_party_contact_details(contact, party_type=None, party=None):
+	if not contact or not frappe.db.exists("Contact", contact):
+		return {}
+	allowed = frappe.has_permission("Contact", "read", doc=contact) or (
+		_can_use_party(party_type, party)
+		and frappe.db.exists(
+			"Dynamic Link",
+			{"parenttype": "Contact", "parent": contact, "link_doctype": party_type, "link_name": party},
+		)
+	)
+	if not allowed:
+		return {}
+	return frappe.db.get_value(
+		"Contact", contact, ["full_name", "email_id", "mobile_no", "designation"], as_dict=True
+	) or {}
