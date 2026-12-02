@@ -17,7 +17,7 @@ from productivity_next.productivity_next.report.project_time_analysis.project_ti
 TEAM_CACHE_SECONDS = 3 * 60 * 60
 RESPONSE_CACHE_SECONDS = 60 * 60
 TEAM_CACHE_PREFIX = "productivity_next:team_productivity:team:v4"
-RESPONSE_CACHE_PREFIX = "productivity_next:team_productivity:response:v9"
+RESPONSE_CACHE_PREFIX = "productivity_next:team_productivity:response:v10"
 MAX_TREE_DEPTH = 50
 # Working hours for today count from this time (site time, IST) up to now.
 OFFICE_START = time(9, 30)
@@ -200,20 +200,21 @@ def _activity_times(team, start, end):
 	# A log starting just before midnight can overlap the selected first day.
 	lookup_start = start - timedelta(days=1)
 	queries = (
-		("activity", f"""
+		("application", f"""
 			SELECT employee, from_time AS start_time, to_time AS end_time
 			FROM `tabApplication Usage log`
 			WHERE employee IN ({placeholders}) AND `date` BETWEEN %s AND %s
 		""", (*employees, lookup_start, end)),
-		("activity", f"""
+		("call", f"""
 			SELECT employee, call_datetime AS start_time,
 				ADDTIME(call_datetime, SEC_TO_TIME(duration)) AS end_time
 			FROM `tabEmployee Fincall`
 			WHERE employee IN ({placeholders}) AND `date` BETWEEN %s AND %s
 				AND calltype NOT IN ('Missed', 'Rejected')
 		""", (*employees, lookup_start, end)),
-		("activity", f"""
-			SELECT mcr.employee, m.meeting_from AS start_time, m.meeting_to AS end_time
+		("meeting", f"""
+			SELECT mcr.employee, m.meeting_from AS start_time, m.meeting_to AS end_time,
+				m.internal_meeting AS internal
 			FROM `tabMeeting` m
 			JOIN `tabMeeting Company Representative` mcr ON mcr.parent = m.name
 			WHERE mcr.employee IN ({placeholders}) AND m.docstatus = 1
@@ -225,34 +226,47 @@ def _activity_times(team, start, end):
 			WHERE employee IN ({placeholders}) AND `date` BETWEEN %s AND %s
 		""", (*employees, lookup_start, end)),
 	)
-	activity = defaultdict(list)
-	protected = defaultdict(list)
-	idle = defaultdict(list)
-	for index, (kind, query, params) in enumerate(queries):
+	# kind -> employee -> intervals; meetings split by the Meeting's Internal Meeting flag,
+	# as in the Overall Performance chart.
+	found = defaultdict(lambda: defaultdict(list))
+	for kind, query, params in queries:
 		for row in frappe.db.sql(query, params, as_dict=True):
 			if not row.start_time or not row.end_time:
 				continue
 			interval = (max(get_datetime(row.start_time), start_at), min(get_datetime(row.end_time), end_at))
 			if interval[1] <= interval[0]:
 				continue
-			if kind == "idle":
-				idle[row.employee].append(interval)
-			else:
-				activity[row.employee].append(interval)
-				if index in (1, 2):
-					protected[row.employee].append(interval)
+			bucket = kind
+			if kind == "meeting":
+				bucket = "internal_meeting" if row.internal else "external_meeting"
+			found[bucket][row.employee].append(interval)
 	result = {}
 	for employee in employees:
-		active_intervals = _merge_intervals(activity[employee])
-		idle_intervals = _merge_intervals(idle[employee])
-		protected_intervals = _merge_intervals(protected[employee])
+		merged = {kind: _merge_intervals(found[kind][employee]) for kind in
+			("application", "call", "internal_meeting", "external_meeting", "idle")}
+		active_intervals = _merge_intervals(
+			merged["application"] + merged["call"] + merged["internal_meeting"] + merged["external_meeting"]
+		)
+		meeting_intervals = _merge_intervals(merged["internal_meeting"] + merged["external_meeting"])
+		# Calls and meetings are never idle.
+		protected_intervals = _merge_intervals(meeting_intervals + merged["call"])
 		total = _seconds(active_intervals)
-		idle_seconds = max(0, _overlap_seconds(idle_intervals, active_intervals) - _overlap_seconds(idle_intervals, protected_intervals))
+		idle_seconds = max(0, _overlap_seconds(merged["idle"], active_intervals) - _overlap_seconds(merged["idle"], protected_intervals))
 		idle_seconds = min(total, idle_seconds)
+		# Each second is counted once: external meeting, then internal meeting, then call, then
+		# application (less idle), so the parts add up to active + idle.
+		external_seconds = _seconds(merged["external_meeting"])
+		internal_seconds = _seconds(merged["internal_meeting"]) - _overlap_seconds(merged["internal_meeting"], merged["external_meeting"])
+		call_seconds = _seconds(merged["call"]) - _overlap_seconds(merged["call"], meeting_intervals)
+		application_seconds = max(0, total - _seconds(protected_intervals) - idle_seconds)
 		result[employee] = {
 			"active_seconds": round(total - idle_seconds),
 			"idle_seconds": round(idle_seconds),
 			"progress_percent": round(100 * (total - idle_seconds) / total, 1) if total else 0,
+			"application_seconds": round(application_seconds),
+			"call_seconds": round(call_seconds),
+			"internal_meeting_seconds": round(internal_seconds),
+			"external_meeting_seconds": round(external_seconds),
 		}
 	return result
 
@@ -359,7 +373,9 @@ def get_team_productivity(from_date: str, to_date: str, without_cache=0):
 	"""Return hierarchical team productivity, optionally refreshing its cache.
 
 	rows is a forest of employee nodes with recursive children. progress_percent
-	is active / (active + idle), not task completion progress. expected_seconds is
+	is active / (active + idle), not task completion progress. application_seconds,
+	call_seconds, internal_meeting_seconds and external_meeting_seconds split active time (each second
+	counted once; meetings, then calls, then application). expected_seconds is
 	the working time due in the period so far (Project Time Analysis rule; today from 9:30).
 	billing_seconds is billable project time (the Project Time card's Billing figure).
 	"""
