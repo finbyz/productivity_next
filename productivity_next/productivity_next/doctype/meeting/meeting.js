@@ -84,6 +84,19 @@ frappe.ui.form.on('Meeting', {
 		// frm.trigger('calculate_km_wise_expense');
 	},
 	party: function(frm){
+		if (frm.doc.party_type == "Job Applicant") {
+			// interview: details come from the applicant (filled again on save)
+			if (!frm.doc.party) return;
+			frappe.db.get_value("Job Applicant", frm.doc.party, ["applicant_name", "email_id", "phone_number"]).then(r => {
+				const a = r.message || {};
+				frm.set_value("contact_person", null);
+				frm.set_value("contact", a.applicant_name);
+				frm.set_value("email_id", a.email_id);
+				if (a.phone_number) frm.set_value("mobile_no", a.phone_number);
+				frm.set_value("organization", a.applicant_name);
+			});
+			return;
+		}
 		// if(frm.doc.party_type == "Customer" && frm.doc.party)
 		frappe.call({
 			method:"productivity_next.productivity_next.doctype.meeting_schedule.meeting_schedule.get_party_details",

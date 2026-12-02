@@ -23,7 +23,18 @@ class Meeting(Document):
 			self.meeting_arranged_by = frappe.session.user
 		if self.internal_meeting :
 			self.organization = "Internal Meeting"
-		if self.party_type and self.party:
+		if self.party_type == "Job Applicant" and self.party:
+			# Interview: the applicant has no address or contact of its own
+			applicant = frappe.db.get_value(
+				"Job Applicant", self.party, ["applicant_name", "email_id", "phone_number"], as_dict=True
+			)
+			if applicant:
+				self.contact_person = None
+				self.contact = applicant.applicant_name
+				self.email_id = applicant.email_id
+				self.mobile_no = applicant.phone_number or self.mobile_no
+				self.organization = applicant.applicant_name
+		elif self.party_type and self.party:
 			# Server-side fill-in of the party's contact; the user only needs to be able to pick the party
 			data = _get_party_details(party=self.party, party_type=self.party_type, ignore_permissions=True)
 			if data:
@@ -88,12 +99,13 @@ class Meeting(Document):
 
 	def on_submit(self):
 		user_name = frappe.db.get_value("Employee",{"user_id":frappe.session.user},"employee_name")
+		met = self.contact_person or self.contact
 		url = get_url_to_form("Meeting", self.name)
 		# url = "http://erp.finbyz.in/desk#Form/Lead%20Meeting/" + self.name
 		if user_name:
-			discussed = "<strong><a href="+url+">"+self.name+"</a>: </strong>"+ user_name + " Met "+ str(self.contact_person) + " On "+ str(self.meeting_from) +"<br>" + (self.discussion or "").replace('\n', "<br>")
+			discussed = "<strong><a href="+url+">"+self.name+"</a>: </strong>"+ user_name + " Met "+ str(met) + " On "+ str(self.meeting_from) +"<br>" + (self.discussion or "").replace('\n', "<br>")
 		else:
-			discussed = "<strong><a href="+url+">"+self.name+"</a>: </strong>"+ frappe.session.user + " Met "+ str(self.contact_person)+ " On "+ str(self.meeting_from) +"<br>" + (self.discussion or "").replace('\n', "<br>")
+			discussed = "<strong><a href="+url+">"+self.name+"</a>: </strong>"+ frappe.session.user + " Met "+ str(met)+ " On "+ str(self.meeting_from) +"<br>" + (self.discussion or "").replace('\n', "<br>")
 
 		cm = frappe.new_doc("Comment")
 		cm.subject = self.name
