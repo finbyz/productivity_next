@@ -134,12 +134,17 @@ def brand_mom_html(content):
 					ul = soup.new_tag("ul")
 					new.append(ul)
 				li = soup.new_tag("li")
-				li.append(BeautifulSoup(_LIST_LINE.sub("", ln, count=1), "html.parser"))
+				frag = BeautifulSoup(_LIST_LINE.sub("", ln, count=1), "html.parser")
+				if frag.contents:  # a line like "</strong>" parses to nothing; bs4 append() then fails
+					li.append(frag)
 				ul.append(li)
 			else:
 				ul = None
 				np = soup.new_tag("p")
-				np.append(BeautifulSoup(ln.strip(), "html.parser"))
+				frag = BeautifulSoup(ln.strip(), "html.parser")
+				if not frag.contents:  # stray closing tag line, e.g. "</strong>"
+					continue
+				np.append(frag)
 				new.append(np)
 		for n in new:
 			p.insert_before(n)
