@@ -22,10 +22,16 @@ frappe.ui.form.on("Meeting", "lodging_cost", function(frm) {
 });
 
 frappe.ui.form.on('Meeting', {
+	setup: function(frm) {
+		// Contact fields are filled by get_party_contact_details (below): the standard
+		// fetch needs read on the Contact, which Projects Users do not have.
+		['*', 'Meeting'].forEach(k => { if (frm.fetch_dict[k]) delete frm.fetch_dict[k].contact_person; });
+		['*', 'Meeting Party Representative'].forEach(k => { if (frm.fetch_dict[k]) delete frm.fetch_dict[k].contact; });
+	},
 	refresh: function(frm) {
 		frm.fields_dict.contact_person.get_query = function(doc) {
 			return {
-				query: 'frappe.contacts.doctype.contact.contact.contact_query',
+				query: 'productivity_next.productivity_next.doctype.meeting.meeting.party_contact_query',
 				filters: {
 					link_doctype: frm.doc.party_type,
 					link_name: frm.doc.party
@@ -34,7 +40,7 @@ frappe.ui.form.on('Meeting', {
 		};
 		frm.fields_dict.meeting_party_representative.grid.get_field("contact").get_query = function(doc,cdt,cdn) {
 			return {
-				query: 'frappe.contacts.doctype.contact.contact.contact_query',
+				query: 'productivity_next.productivity_next.doctype.meeting.meeting.party_contact_query',
 				filters: {
 					link_doctype: frm.doc.party_type,
 					link_name: frm.doc.party
@@ -165,6 +171,11 @@ frappe.ui.form.on('Meeting', {
         }
     },
     contact_person: function(frm) {
+        productify_fill_contact(frm, frm.doc.contact_person, (d) => {
+            frm.set_value('email_id', d.email_id || '');
+            frm.set_value('mobile_no', d.mobile_no || '');
+            if (d.full_name) frm.set_value('contact', d.full_name);
+        });
         if (frm.doc.__islocal) {
             let row_exists = false;
             $.each(frm.doc.meeting_party_representative || [], function(i, row) {
@@ -225,3 +236,23 @@ function set_project_filter(frm) {
         });
     }
 }
+
+function productify_fill_contact(frm, contact, apply) {
+    if (!contact) { apply({}); return; }
+    frappe.call({
+        method: 'productivity_next.productivity_next.doctype.meeting.meeting.get_party_contact_details',
+        args: { contact: contact, party_type: frm.doc.party_type, party: frm.doc.party },
+        callback: function(r) { apply(r.message || {}); }
+    });
+}
+
+frappe.ui.form.on('Meeting Party Representative', {
+    contact: function(frm, cdt, cdn) {
+        const row = locals[cdt][cdn];
+        productify_fill_contact(frm, row.contact, (d) => {
+            frappe.model.set_value(cdt, cdn, 'email_id', d.email_id || '');
+            frappe.model.set_value(cdt, cdn, 'mobile_no', d.mobile_no || '');
+            frappe.model.set_value(cdt, cdn, 'designation', d.designation || '');
+        });
+    }
+});
