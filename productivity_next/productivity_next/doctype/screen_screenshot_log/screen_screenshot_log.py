@@ -4,9 +4,13 @@
 import re
 import frappe
 from frappe.model.document import Document
+from frappe.utils import getdate
 
 class ScreenScreenshotLog(Document):
 	def validate(self):
+		# The day it was taken (older desktop builds sent the UTC date; see Application Usage log).
+		if self.time:
+			self.date = getdate(self.time)
 		if not self.ip_address:
 			x_forwarded_for = frappe.get_request_header("X-Forwarded-For", str(frappe.request.headers))
 			self.ip_address = re.search(r"^(.+)", x_forwarded_for).group(1)

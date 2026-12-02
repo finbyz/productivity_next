@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import time_diff_in_seconds
+from frappe.utils import getdate, time_diff_in_seconds
 
 import re
 
@@ -56,6 +56,10 @@ class ApplicationUsagelog(Document):
             if not self.application_name and self.application_title:
                 self.application_name = self.application_title.split("-")[-1].strip()
 
+        # The log's day is the day it started (desktop builds before 5.6 sent the UTC date, so work
+        # between midnight and 05:30 IST was filed under the previous day and left out of its Work Summary).
+        if self.from_time:
+            self.date = getdate(self.from_time)
         self.duration = time_diff_in_seconds(self.to_time, self.from_time)
         self.application_title = self.application_title[:120]
         # url is a TEXT column (65535 bytes); very long URLs (e.g. data: URIs) failed the insert
