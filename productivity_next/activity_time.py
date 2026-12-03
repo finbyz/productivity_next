@@ -3,10 +3,13 @@
 FinByz rule (Nov 2026), used by every Productify time figure that splits time between
 tasks, projects or activity types: where activities overlap, the time goes to ONE
 activity - a call wins over a meeting, a meeting over the desktop timer (Application
-Usage log); between two of the same kind, the one started last wins.
+Usage log); between two meetings, the one with more FinByz participants wins (so a person
+in two meetings at once takes the minutes from the smaller one, and only for that person),
+on equal size a customer meeting wins over an internal one; otherwise, between two of the
+same kind, the one started last wins.
 
-Nightly timesheets (schedule.create_timesheet_logs) already follow this order by cutting
-meetings and then calls into the timer logs; reports use allocate() below.
+Nightly timesheets (schedule.create_timesheet_logs) and the reports both use allocate()
+below, so every figure splits an overlap the same way.
 """
 
 import heapq
@@ -25,6 +28,8 @@ def allocate(intervals):
 
     intervals: iterable of (start, end, rank, item) with rank CALL / MEETING / APPLICATION
     (lower wins) and item any value describing the activity (e.g. a dict with task/project).
+    Between two meetings, the item with more "participants" (FinByz representatives) wins,
+    then a customer meeting (is_internal falsy) over an internal one, then the one started last.
     Returns non-overlapping (start, end, rank, item) segments in time order; a segment is
     the part of one interval that it wins, so the same interval can give several segments.
     """
@@ -48,18 +53,25 @@ def allocate(intervals):
         while position < len(rows) and rows[position][0] <= segment_start:
             start, end, rank, order, item = rows[position]
             # order breaks ties, so items themselves are never compared
-            heapq.heappush(running, (rank, -start.timestamp(), order, end, item))
+            heapq.heappush(running, (rank, _meeting_priority(rank, item), -start.timestamp(), order, end, item))
             position += 1
-        while running and running[0][3] <= segment_start:
+        while running and running[0][4] <= segment_start:
             heapq.heappop(running)
         if not running:
             continue
-        rank, _, order, _, item = running[0]
+        rank, _, _, order, _, item = running[0]
         if segments and segments[-1][4] == order and segments[-1][1] == segment_start:
             segments[-1][1] = segment_end
         else:
             segments.append([segment_start, segment_end, rank, item, order])
     return [(start, end, rank, item) for start, end, rank, item, _ in segments]
+
+
+def _meeting_priority(rank, item):
+    """Sort key among meetings (lower wins): bigger meeting first, then customer meetings."""
+    if rank != MEETING or not isinstance(item, dict):
+        return (0, 0)
+    return (-int(item.get("participants") or 0), 1 if item.get("is_internal") else 0)
 
 
 def seconds_by(segments, key):
@@ -102,7 +114,8 @@ def employee_activity(employee, start_at, end_at):
         """),
         (MEETING, """
             SELECT m.name, m.task, m.project, m.issue, m.meeting_from AS start_time,
-                m.meeting_to AS end_time, m.internal_meeting AS is_internal
+                m.meeting_to AS end_time, m.internal_meeting AS is_internal,
+                (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants
             FROM `tabMeeting` m
             JOIN `tabMeeting Company Representative` r ON r.parent = m.name
             WHERE r.employee = %(employee)s AND m.docstatus = 1
