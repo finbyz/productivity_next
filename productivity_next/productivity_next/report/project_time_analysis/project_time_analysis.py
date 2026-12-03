@@ -344,6 +344,7 @@ def get_data(filters):
         SELECT 
             mcr.employee AS employee_id,
             m.name AS meeting_id,
+            (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants, m.internal_meeting AS is_internal,
             e.employee_name,
             m.project,
             m.meeting_from as start_time,
@@ -611,6 +612,7 @@ def get_deployment_rate_data(filters):
             SELECT 
                 mcr.employee AS employee_id,
                 m.name AS meeting_id,
+                (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants, m.internal_meeting AS is_internal,
                 e.employee_name,
                 m.project,
                 m.meeting_from as start_time,
@@ -834,7 +836,8 @@ def apply_overlap_rule(application_intervals, meeting_intervals, calls_intervals
     other_meetings = [
         row for row in frappe.db.sql("""
             SELECT m.name AS meeting_id, r.employee AS employee_id,
-                m.meeting_from AS start_time, m.meeting_to AS end_time
+                m.meeting_from AS start_time, m.meeting_to AS end_time,
+                (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants, m.internal_meeting AS is_internal
             FROM `tabMeeting` m
             JOIN `tabMeeting Company Representative` r ON r.parent = m.name
             WHERE r.employee IN %(employees)s AND m.docstatus = 1
@@ -858,7 +861,11 @@ def apply_overlap_rule(application_intervals, meeting_intervals, calls_intervals
             start = max(_as_datetime(start), start_at)
             end = min(_as_datetime(end), end_at)
             if end > start:
-                by_employee[row.get("employee_id")].append((start, end, rank, row if in_report else None))
+                # a meeting outside the report still needs its size to compete
+                item = row if in_report else (
+                    {"participants": row.get("participants"), "is_internal": row.get("is_internal"), "_outside": 1} if rank == MEETING else None
+                )
+                by_employee[row.get("employee_id")].append((start, end, rank, item))
     for employee, _project, _day, start, end in other_applications:
         start, end = max(start, start_at), min(end, end_at)
         if end > start:
@@ -867,7 +874,7 @@ def apply_overlap_rule(application_intervals, meeting_intervals, calls_intervals
     result = {APPLICATION: [], MEETING: [], CALL: []}
     for intervals in by_employee.values():
         for start, end, rank, row in allocate(intervals):
-            if row is not None:
+            if row is not None and not row.get("_outside"):
                 result[rank].append({**row, "start_time": start, "end_time": end})
     return result[APPLICATION], result[MEETING], result[CALL]
 
