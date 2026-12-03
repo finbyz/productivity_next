@@ -562,7 +562,6 @@ def get_app_usage_time(employee):
 
 @frappe.whitelist()
 def add_meeting(
-    subject,
     meeting_from,
     meeting_to,
     meeting_arranged_by,
@@ -577,7 +576,8 @@ def add_meeting(
     project=None,
     task=None,
     latitude=None,
-    longitude=None
+    longitude=None,
+    subject=None
 ):
     meeting_company_representative = json.loads(meeting_company_representative)
     
