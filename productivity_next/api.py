@@ -562,6 +562,7 @@ def get_app_usage_time(employee):
 
 @frappe.whitelist()
 def add_meeting(
+    subject,
     meeting_from,
     meeting_to,
     meeting_arranged_by,
@@ -590,6 +591,7 @@ def add_meeting(
     meeting.meeting_arranged_by = meeting_arranged_by
     meeting.internal_meeting = internal_meeting
     meeting.purpose = purpose
+    meeting.subject = subject
     if project:
         meeting.project = project
     if task:
