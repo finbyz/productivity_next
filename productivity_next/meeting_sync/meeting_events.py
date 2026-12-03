@@ -79,8 +79,11 @@ def shift_synced_start_past_overlaps(doc):
 	same participant. Start the Teams meeting right after the overlapping meeting ends
 	instead. A Teams meeting lying entirely inside another one cannot be fixed that way
 	and is left for the overlap check to report. Meetings entered by hand are untouched.
+	A customer (external) meeting is never moved: it keeps the full call, start to end.
 	"""
 	if not doc.get("meeting_call_log") or not (doc.meeting_from and doc.meeting_to):
+		return
+	if not doc.get("internal_meeting"):
 		return
 	employees = [r.employee for r in doc.get("meeting_company_representative") or [] if r.employee]
 	if not employees:

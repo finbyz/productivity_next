@@ -57,10 +57,18 @@ class Meeting(Document):
 		meeting_to = get_datetime(self.meeting_to)
 		# Check employee duplication in the 'meeting_company_representative' child table
 		employee_list = []
+		# A customer (external) meeting taken from a Teams/synced call keeps the full call,
+		# start to end, even if a participant was in another meeting at the same time; the
+		# overlap is not an error for it (Productify time counts overlapping time once).
+		keeps_full_call = not self.internal_meeting and bool(
+			self.get("custom_teams_meeting_log") or self.get("meeting_call_log")
+		)
 		for representative in self.meeting_company_representative:
 			if representative.employee in employee_list:
 				frappe.throw(_("Employee {0} ({1}) is already in this meeting.").format(representative.employee, representative.employee_name))
 			employee_list.append(representative.employee)
+			if keeps_full_call:
+				continue
 		# Check overlapping meetings for each representative in the 'meeting_company_representative' child table
 			overlapping_employee_meetings = frappe.db.sql("""
 				SELECT
