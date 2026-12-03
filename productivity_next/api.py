@@ -938,29 +938,10 @@ def create_fincall(
         ec_doc.link_to = contact.get("link_doctype", "")
         ec_doc.contact = contact.get("name", None)
         ec_doc.link_name = contact.get("link_name", "")
-        if contact.get("link_doctype") == "Customer":    
-            # Fetch all projects for the customer
-            projects = frappe.get_all(
-                "Project",
-                filters={"customer": contact.get("link_name")},
-                fields=["name", "resource_based_project", "based_on_hourly_package"]
-            )
-            selected_project = None
-            # Priority 1: resource_based_project
-            for proj in projects:
-                if proj.get("resource_based_project"):
-                    selected_project = proj["name"]
-                    break
-            # Priority 2: based_on_hourly_package
-            if not selected_project:
-                for proj in projects:
-                    if proj.get("based_on_hourly_package"):
-                        selected_project = proj["name"]
-                        break
-            # Priority 3: any other project
-            if not selected_project and projects:
-                selected_project = projects[0]["name"]
-            ec_doc.project = selected_project
+        from productivity_next.meeting_sync.autofill import project_for_call
+        ec_doc.project = project_for_call(
+            ec_doc.link_to, ec_doc.link_name, get_datetime(call_datetime).date()
+        )
     ec_doc.flags.ignore_permissions = True
     ec_doc.save()
 

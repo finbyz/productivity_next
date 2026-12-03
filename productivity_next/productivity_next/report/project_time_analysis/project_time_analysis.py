@@ -21,6 +21,37 @@ def get_issue_hours(from_date, to_date, users=None):
             issue_hours[(row["user"], row["project"])] += flt(row["hours"])
     return issue_hours
 
+
+def _add_default_call_projects(customer_projects_map, project_names):
+    """Customers with a 'Default Calls Project' (one client, several billing companies) get
+    that project in the map when it is one of the report's projects, even if the customer
+    has no project of its own. Customers with it empty keep their own projects."""
+    rows = frappe.db.sql(
+        "SELECT name, default_calls_project FROM `tabCustomer` WHERE IFNULL(default_calls_project, '') != ''",
+        as_dict=True,
+    )
+    names = set(project_names)
+    for r in rows:
+        if r.default_calls_project in names:
+            lst = customer_projects_map.setdefault(r.name, [])
+            if r.default_calls_project not in lst:
+                lst.insert(0, r.default_calls_project)
+
+
+def _ranked_call_project(customer, projects, on_date=None):
+    """Project for a call that has none: the customer's call project (Default Calls Project,
+    else best own project by the shared rule), limited to this report's projects; else the
+    first one."""
+    try:
+        from productivity_next.meeting_sync.autofill import customer_call_project
+        best = customer_call_project(customer, on_date)
+        if best in projects:
+            return best
+    except Exception:
+        pass
+    return projects[0]
+
+
 def execute(filters=None):
     filters = _normalise_date_filters(filters)
     start_time = frappe.utils.now_datetime()
@@ -257,6 +288,7 @@ def get_data(filters):
         if p.customer not in customer_projects_map:
             customer_projects_map[p.customer] = []
         customer_projects_map[p.customer].append(p.project)
+    _add_default_call_projects(customer_projects_map, project_customer_map.keys())
     
     # Build the project filter based on the above data if a project is specified
     project_filter = ""
@@ -366,7 +398,7 @@ def get_data(filters):
     
     # If specific project is requested, narrow down to just that customer
     if project and project in project_customer_map:
-        valid_customers = [project_customer_map[project]]
+        valid_customers = [c for c, ps in customer_projects_map.items() if project in ps]
     
     # Format customer list for IN clause
     customer_list = _sql_in_list(valid_customers)
@@ -403,7 +435,7 @@ def get_data(filters):
             # Keep the call's explicit project when it belongs to this report.
             # Fall back to the customer mapping only for legacy unlinked calls.
             if call.get('project') not in valid_project_names and customer_projects_map[customer]:
-                call['project'] = customer_projects_map[customer][0]
+                call['project'] = _ranked_call_project(customer, customer_projects_map[customer], call.get('start_time'))
     
     # Remove calls without project assignment
     calls_intervals = [call for call in calls_intervals if call.get('project')]
@@ -644,6 +676,7 @@ def get_deployment_rate_data(filters):
                 if p.customer not in customer_projects_map:
                     customer_projects_map[p.customer] = []
                 customer_projects_map[p.customer].append(p.name)
+        _add_default_call_projects(customer_projects_map, project_customer_map.keys())
         
         # Get list of customers
         valid_customers = list(customer_projects_map.keys())
@@ -675,9 +708,9 @@ def get_deployment_rate_data(filters):
         for call in calls_intervals:
             customer = call.get('customer')
             if customer and customer in customer_projects_map:
-                # For simplicity, assign the first project of this customer
-                if customer_projects_map[customer]:
-                    call['project'] = customer_projects_map[customer][0]
+                # Keep the call's own project; else the ranked pick for this customer
+                if customer_projects_map[customer] and not call.get('project'):
+                    call['project'] = _ranked_call_project(customer, customer_projects_map[customer], call.get('start_time'))
         
         # Remove calls without project assignment
         calls_intervals = [call for call in calls_intervals if call.get('project')]

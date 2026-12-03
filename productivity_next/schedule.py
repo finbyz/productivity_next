@@ -233,6 +233,10 @@ def create_employee_log(fincall_log):
                 ec_doc.link_to = contact.get("link_doctype", "")
                 ec_doc.contact = contact.get("name", None)
                 ec_doc.link_name = contact.get("link_name", "")
+                from productivity_next.meeting_sync.autofill import project_for_call
+                ec_doc.project = project_for_call(
+                    ec_doc.link_to, ec_doc.link_name, get_datetime(fincall_log.call_datetime).date()
+                )
 
             ec_doc.flags.ignore_permissions = True
             

@@ -103,11 +103,42 @@ def project_for_party(party_type, party, on_date=None):
 		return None
 	try:
 		if party_type == "Customer":
-			return rank_customer_projects(party, on_date)
+			return customer_call_project(party, on_date)
 		return _open_project((settings().get("party_projects") or {}).get(party_type))
 	except Exception:
 		frappe.log_error(title="Meeting autofill: project for party")
 		return None
+
+
+LEAD_CALL_PROJECT = "Sales and Marketing"  # calls with a lead (no customer) only
+
+
+def project_for_call(link_to, link_name, on_date=None):
+	"""Project for a call by who was called. Customer: customer_call_project. Lead (no
+	customer on that contact): the sales project. Anyone else: none. Never the sales
+	project for a customer."""
+	try:
+		if link_to == "Customer" and link_name:
+			return customer_call_project(link_name, on_date)
+		if link_to == "Lead":
+			return _open_project((settings().get("party_projects") or {}).get("Lead") or LEAD_CALL_PROJECT)
+	except Exception:
+		frappe.log_error(title="Call project: project_for_call")
+	return None
+
+
+def customer_call_project(customer, on_date=None):
+	"""Project for a call or meeting with this customer.
+	1. The customer's own 'Default Calls Project', if filled and the project still exists
+	   (one client billed through several companies: all point to the one project).
+	2. Otherwise the customer's own best project (rank_customer_projects)."""
+	try:
+		default = frappe.db.get_value("Customer", customer, "default_calls_project")
+		if default and frappe.db.get_value("Project", default, "status") not in (None, "Cancelled"):
+			return default
+	except Exception:
+		frappe.log_error(title="Call project: default_calls_project")
+	return rank_customer_projects(customer, on_date)
 
 
 def rank_customer_projects(customer, on_date=None):

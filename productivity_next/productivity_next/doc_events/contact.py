@@ -119,6 +119,16 @@ def update_contacts(contacts, phone_nos, links):
         "client_no": client_no_tuple
     })
 
+    # Calls that still have no project get the project for who was called
+    from productivity_next.meeting_sync.autofill import project_for_call
+    call_project = project_for_call(link_doctype, link_name)
+    if call_project:
+        frappe.db.sql("""
+            UPDATE `tabEmployee Fincall`
+            SET project = %(project)s
+            WHERE customer_no IN %(client_no)s AND IFNULL(project, '') = ''
+        """, {"project": call_project, "client_no": client_no_tuple})
+
     # Clear the cache
     frappe.clear_cache()
 
