@@ -8,7 +8,8 @@ Site-specific names come from site_config, key "meeting_autofill" (all optional)
     {
         "party_projects": {"Lead": "Sales and Marketing", "Job Applicant": "HR & Admin",
                            "Supplier": "Purchase"},
-        "own_customer": "Our Company Customer"   # its projects are not customer projects
+        "own_customer": "Our Company Customer",  # its projects are not customer projects
+        "party_purposes": {"Customer": "Customer Support", "Lead": "Demo/Sales/Marketing"}
     }
 """
 
@@ -71,6 +72,23 @@ def best_party(candidates, applicant=None):
 	if not ranked:
 		return None
 	return min(ranked)[2]
+
+
+# ---------------------------------------------------------------------------
+# Purpose
+# ---------------------------------------------------------------------------
+
+def purpose_for_party(party_type):
+	"""Meeting Purpose for a meeting with this party type (site_config party_purposes);
+	without a party, the internal-meeting purpose. None when not set or not found."""
+	try:
+		if party_type:
+			name = (settings().get("party_purposes") or {}).get(party_type)
+			return name if name and frappe.db.exists("Meeting Purpose", name) else None
+		return frappe.db.get_value("Meeting Purpose", {"internal_meeting": 1}, "name")
+	except Exception:
+		frappe.log_error(title="Meeting autofill: purpose")
+		return None
 
 
 # ---------------------------------------------------------------------------
@@ -373,7 +391,7 @@ def build_subject(meeting, task=None):
 def suggest(meeting):
 	"""What to fill on a Meeting (a Document or dict-like). Only keys it could decide, and
 	only for fields that are empty or set by an earlier rule. Never raises.
-	Returns {"project": .., "task": .., "subject": .., "sources": {field: why}}."""
+	Returns {"project": .., "purpose": .., "task": .., "subject": .., "sources": {field: why}}."""
 	out = {"sources": {}}
 	try:
 		timer = timer_signal(meeting)
@@ -391,6 +409,12 @@ def suggest(meeting):
 			if found:
 				out["project"] = project = found
 				out["sources"]["project"] = source
+
+		if not meeting.get("purpose"):
+			purpose = purpose_for_party(party_type if party else None)
+			if purpose:
+				out["purpose"] = purpose
+				out["sources"]["purpose"] = f"{party_type} rule" if party else "internal rule"
 
 		task = meeting.get("task")
 		if not task and project and is_customer_project(project):
