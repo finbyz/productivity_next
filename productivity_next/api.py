@@ -99,7 +99,7 @@ def _get_project_time_analysis_cache_key(from_date, to_date, employee):
     payload = json.dumps(
         [frappe.session.user, employee, from_date, to_date], separators=(",", ":")
     )
-    return "project_time_analysis:v11:" + hashlib.sha256(payload.encode()).hexdigest()
+    return "project_time_analysis:v12:" + hashlib.sha256(payload.encode()).hexdigest()
 
 
 def _get_cached_project_time_analysis(from_date, to_date, employee, refresh=False):

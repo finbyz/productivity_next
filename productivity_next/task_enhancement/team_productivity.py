@@ -17,7 +17,7 @@ from productivity_next.productivity_next.report.project_time_analysis.project_ti
 TEAM_CACHE_SECONDS = 3 * 60 * 60
 RESPONSE_CACHE_SECONDS = 60 * 60
 TEAM_CACHE_PREFIX = "productivity_next:team_productivity:team:v4"
-RESPONSE_CACHE_PREFIX = "productivity_next:team_productivity:response:v10"
+RESPONSE_CACHE_PREFIX = "productivity_next:team_productivity:response:v11"
 MAX_TREE_DEPTH = 50
 # Working hours for today count from this time (site time, IST) up to now.
 OFFICE_START = time(9, 30)
