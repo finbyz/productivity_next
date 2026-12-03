@@ -7,6 +7,7 @@ from productivity_next.productivity_next.report.productify_activity_summary.prod
 from datetime import timedelta
 from datetime import datetime
 import traceback
+from productivity_next.activity_time import APPLICATION, CALL, MEETING, allocate
 
 import requests
 from .api import (
@@ -1456,7 +1457,8 @@ def create_timesheet_logs(date=None):
         "Application Usage log",
         fields=["employee","from_time","to_time","task","issue","project"],
         filters={
-            "date": ["between",[date,date]],
+            # a row dated the day before can run past midnight into this day (clipped below)
+            "date": ["between",[add_days(date, -1),date]],
         }
     )
     
@@ -1466,6 +1468,7 @@ def create_timesheet_logs(date=None):
                   issue, task, project
            FROM `tabEmployee Fincall`
            WHERE call_datetime >= %(day_start)s AND call_datetime < %(next_day)s
+               AND calltype NOT IN ('Missed', 'Rejected')
            ORDER BY call_datetime ASC""",
         {"day_start": day_start, "next_day": next_day},
         as_dict=True,
@@ -1482,14 +1485,24 @@ def create_timesheet_logs(date=None):
         merged_logs[employee] = merge_logs(logs)
     
 
-    # split meeting logs
+    # Cut meetings and calls into the timer logs with activity_time.allocate, the rule
+    # every Productify report uses (a call wins over a meeting, a meeting over the timer;
+    # between two of the same kind the one started last wins), so the timesheet gives each
+    # minute to the same activity as the reports. Missed/rejected calls are left out there too.
     for employee in employees:
         meetings = use_task_project(get_employee_meetings(employee, date), task_projects)
-        merged_logs[employee] = split_logs(merged_logs.get(employee,[]),meetings)
-    
-    # split call logs
-    for employee, logs in calls.items():
-        merged_logs[employee] = split_logs(merged_logs.get(employee,[]),logs)
+        intervals = [(log["from_time"], log["to_time"], APPLICATION, log) for log in merged_logs.get(employee, [])]
+        intervals += [(log["from_time"], log["to_time"], MEETING, log) for log in meetings]
+        intervals += [(log["from_time"], log["to_time"], CALL, log) for log in calls.get(employee, [])]
+        # like the reports, only the part of each activity inside this day counts here
+        intervals = [
+            (max(get_datetime(start), day_start), min(get_datetime(end), next_day), rank, log)
+            for start, end, rank, log in intervals
+        ]
+        merged_logs[employee] = [
+            {**log, "from_time": start, "to_time": end}
+            for start, end, _rank, log in allocate(intervals)
+        ]
 
     created_count = 0
     
