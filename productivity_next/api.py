@@ -591,7 +591,8 @@ def add_meeting(
     meeting.meeting_arranged_by = meeting_arranged_by
     meeting.internal_meeting = internal_meeting
     meeting.purpose = purpose
-    meeting.subject = subject
+    if subject:
+        meeting.subject = subject
     if project:
         meeting.project = project
     if task:
@@ -619,9 +620,13 @@ def add_meeting(
         meeting.latitude = latitude
         meeting.longitude = longitude
     meeting.save()
-    meeting.submit()
+    # Subject is needed to submit (Meeting.before_submit), not to create: without one the
+    # Meeting stays a draft for the user (or the auto-fill) to complete.
+    if (meeting.get("subject") or "").strip():
+        meeting.submit()
+        return {"message": "Meeting added successfully"}
 
-    return {"message": "Meeting added successfully"}
+    return {"message": "Meeting saved as draft; add a subject to submit it", "name": meeting.name}
 
 
 @frappe.whitelist()
