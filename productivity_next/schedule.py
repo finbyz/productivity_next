@@ -1400,7 +1400,8 @@ def get_employee_meetings(employee, date):
     next_day = day_start + timedelta(days=1)
     data = frappe.db.sql("""
         SELECT m.name as meeting, m.meeting_from as from_time, m.meeting_to as to_time, 
-           m.internal_meeting, m.project, m.task, m.meeting_arranged_by,
+           m.internal_meeting, m.internal_meeting AS is_internal, m.project, m.task, m.meeting_arranged_by,
+           (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants,
            mcr.employee as company_rep_employee, mcr.employee_name as company_rep_name
         FROM `tabMeeting` as m
         INNER JOIN `tabMeeting Company Representative` as mcr ON m.name = mcr.parent
@@ -1487,7 +1488,7 @@ def create_timesheet_logs(date=None):
 
     # Cut meetings and calls into the timer logs with activity_time.allocate, the rule
     # every Productify report uses (a call wins over a meeting, a meeting over the timer;
-    # between two of the same kind the one started last wins), so the timesheet gives each
+    # between two meetings the bigger one, then a customer one, else the one started last), so the timesheet gives each
     # minute to the same activity as the reports. Missed/rejected calls are left out there too.
     for employee in employees:
         meetings = use_task_project(get_employee_meetings(employee, date), task_projects)
