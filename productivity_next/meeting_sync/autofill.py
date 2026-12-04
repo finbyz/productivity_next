@@ -317,6 +317,69 @@ def _organizer_recent_project(meeting, days=7):
 # Task
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Recurring meetings (same Teams link and title)
+# ---------------------------------------------------------------------------
+
+SERIES_DAYS = 30
+
+
+def series_meeting(join_web_url, subject, before, exclude=None, external_emails=None):
+	"""The last submitted Meeting of the same recurring Teams meeting: same join link and
+	same Teams title, within SERIES_DAYS before `before`. What the team filled there
+	(party, project, task, corrections included) is the best guess for the next one.
+	With `external_emails`, at least one of them must be a party representative of that
+	Meeting (a reused personal link with a generic title must not carry a party over).
+	Returns a dict (name, party_type, party, project, task) or None. Never raises."""
+	if not join_web_url or not (subject or "").strip() or not before:
+		return None
+	try:
+		before = get_datetime(before)
+		rows = frappe.db.sql(
+			"""SELECT m.name, m.party_type, m.party, m.project, m.task
+			FROM `tabMeeting` m
+			JOIN `tabTeams Meeting Log` t ON t.name = m.custom_teams_meeting_log
+			WHERE m.docstatus = 1 AND m.join_web_url = %(url)s AND t.meeting_subject = %(subject)s
+				AND m.meeting_from < %(before)s AND m.meeting_from >= %(since)s
+				AND m.name != %(exclude)s
+			ORDER BY m.meeting_from DESC LIMIT 1""",
+			{
+				"url": join_web_url,
+				"subject": subject.strip(),
+				"before": before,
+				"since": before - timedelta(days=SERIES_DAYS),
+				"exclude": exclude or "",
+			},
+			as_dict=True,
+		)
+		if not rows:
+			return None
+		found = rows[0]
+		if external_emails is not None:
+			emails = {e.strip().lower() for e in external_emails if e}
+			reps = {
+				(e or "").strip().lower()
+				for e in frappe.get_all(
+					"Meeting Party Representative", filters={"parent": found.name}, pluck="email_id"
+				)
+			}
+			if not emails & reps:
+				return None
+		return found
+	except Exception:
+		frappe.log_error(title="Meeting autofill: series")
+		return None
+
+
+def series_for(meeting):
+	"""series_meeting() for a Meeting document (its Teams log gives the title)."""
+	log = meeting.get("custom_teams_meeting_log")
+	if not log:
+		return None
+	subject = frappe.db.get_value("Teams Meeting Log", log, "meeting_subject")
+	return series_meeting(meeting.get("join_web_url"), subject, meeting.get("meeting_from"), meeting.get("name"))
+
+
 def _open_task(task, project, on_date=None):
 	"""Task of the project that was still open on the meeting day (a task completed later
 	that day, before this runs, still counts)."""
@@ -330,11 +393,18 @@ def _open_task(task, project, on_date=None):
 
 def pick_task(meeting, project, timer=None):
 	"""Task of `project` the meeting was most likely about. Returns (task, source) or (None, None).
+	0. the task of the last meeting of the same recurring Teams meeting, if still open;
 	1. the open task of that project the participants' timers were on longest;
 	2. an In-Progress (then Overdue / Scheduled / Open) task of that project assigned to a participant."""
 	if not project:
 		return None, None
 	try:
+		series = series_for(meeting)
+		if series and series.project == project and series.task and _open_task(
+			series.task, project, meeting.get("meeting_from")
+		):
+			return series.task, "last meeting in series"
+
 		timer = timer if timer is not None else timer_signal(meeting)
 		tasks = sorted(
 			((s, t) for (p, t), s in timer["tasks"].items() if p == project),
