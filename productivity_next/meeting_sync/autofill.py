@@ -250,8 +250,15 @@ def internal_project(meeting, timer=None):
 	"""Project for an internal meeting (no party). Returns (project, source) or (None, None).
 	1. the project the participants' timers were on for more than half the time;
 	2. the project the same people met about most in the last 14 days;
-	3. any timer project; 4. the organizer's most-used project in the last 7 days."""
+	3. any timer project; 4. the organizer's most-used project in the last 7 days.
+	Before all: the project of the last meeting of the same recurring Teams meeting (right
+	122 of 132 times in the Nov backtest; the timer alone 581 of 904, and 1 of 76 when the
+	two disagree, e.g. Meet-19594 stand-up on a client project)."""
 	try:
+		series = series_for(meeting)
+		if series and series.project and _open_project(series.project):
+			return series.project, "last meeting in series"
+
 		timer = timer if timer is not None else timer_signal(meeting)
 		projects = {p: s for p, s in timer["projects"].items() if _open_project(p)}
 		total = sum(projects.values())
@@ -395,7 +402,7 @@ def pick_task(meeting, project, timer=None):
 	"""Task of `project` the meeting was most likely about. Returns (task, source) or (None, None).
 	0. the task of the last meeting of the same recurring Teams meeting, if still open;
 	1. the open task of that project the participants' timers were on longest;
-	2. an In-Progress (then Overdue / Scheduled / Open) task of that project assigned to a participant."""
+	"""
 	if not project:
 		return None, None
 	try:
@@ -414,22 +421,7 @@ def pick_task(meeting, project, timer=None):
 			if _open_task(task, project, meeting.get("meeting_from")):
 				return task, "timer"
 
-		users = [
-			u for u in frappe.get_all(
-				"Employee", filters={"name": ["in", _employees(meeting) or [""]]}, pluck="user_id"
-			) if u
-		]
-		if users:
-			rows = frappe.db.sql(
-				"""SELECT name FROM `tabTask`
-				WHERE project = %(project)s AND status NOT IN %(closed)s AND assignee IN %(users)s
-				ORDER BY CASE status WHEN 'In-Progress' THEN 0 WHEN 'Overdue' THEN 1
-					WHEN 'Scheduled' THEN 2 WHEN 'Open' THEN 3 ELSE 4 END, modified DESC
-				LIMIT 1""",
-				{"project": project, "closed": CLOSED_TASK_STATUSES, "users": tuple(users)},
-			)
-			if rows:
-				return rows[0][0], "assigned task"
+		# (no 'task assigned to a participant' guess: right 0 of 22 times in the Nov backtest)
 	except Exception:
 		frappe.log_error(title="Meeting autofill: task")
 	return None, None
