@@ -50,6 +50,15 @@ extend_doctype_class = {
 # Document Events
 # ---------------
 # Hook on document methods and events
+# Productify tools for Frappe Flow agents
+flow_tools = [
+    "productivity_next.flow_tools.people.whoami",
+    "productivity_next.flow_tools.people.team_activity",
+    "productivity_next.flow_tools.work_time.work_time",
+    "productivity_next.flow_tools.tasks.task_status",
+    "productivity_next.flow_tools.tasks.project_status",
+]
+
 before_migrate = ["productivity_next.schedule.create_auto_email_report","productivity_next.schedule.create_auto_email_report_weekly"]
 doc_events = {
     "Meeting": {
