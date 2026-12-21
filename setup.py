@@ -12,9 +12,9 @@ from productivity_next import __version__ as version
 setup(
 	name="productivity_next",
 	version=version,
-	description="Productivity Next",
+	description="Productify for ERPNext: work hours, applications, websites, calls, meetings and timesheets",
 	author="Finbyz Tech Pvt Ltd",
-	author_email="info@finbyz.com",
+	author_email="info@finbyz.tech",
 	packages=find_packages(),
 	zip_safe=False,
 	include_package_data=True,
