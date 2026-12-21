@@ -198,3 +198,14 @@ fixtures = [
 # before_install = "productivity_next.install.before_install"
 after_install = "productivity_next.setup.install.after_install"
 after_migrate = "productivity_next.meeting_sync.install.ensure_meeting_fields"
+
+
+# Apps screen tile (added Dec 2026, FinByz logo set)
+add_to_apps_screen = [
+	{
+		"name": "productivity_next",
+		"logo": "/assets/productivity_next/images/productivity_next-logo.svg",
+		"title": "Productivity Next",
+		"route": "/app/productify",
+	}
+]
