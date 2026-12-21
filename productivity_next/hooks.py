@@ -3,9 +3,19 @@ from . import __version__ as app_version
 app_name = "productivity_next"
 app_title = "Productivity Next"
 app_publisher = "Finbyz Tech Pvt Ltd"
-app_description = "Productivity Next"
-app_email = "info@finbyz.com"
+app_description = "Productify for ERPNext: work hours, applications, websites, calls, meetings and timesheets"
+app_email = "info@finbyz.tech"
 app_license = "GPL 3.0"
+required_apps = ["erpnext"]
+
+add_to_apps_screen = [
+	{
+		"name": "productivity_next",
+		"logo": "/assets/productivity_next/images/productivity_next-logo.svg",
+		"title": "Productify",
+		"route": "/desk/productify",
+	}
+]
 
 on_session_creation = "productivity_next.session.on_session_creation"
 

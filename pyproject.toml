@@ -1,6 +1,6 @@
 [project]
 name = "productivity_next"
-description = "Productivity Next"
+description = "Productify for ERPNext: work hours, applications, websites, calls, meetings and timesheets"
 requires-python = ">=3.14,<3.15"
 readme = "README.md"
 dynamic = ["version"]
