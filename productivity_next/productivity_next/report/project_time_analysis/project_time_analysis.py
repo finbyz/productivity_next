@@ -770,6 +770,7 @@ def get_deployment_rate_data(filters):
         
         # Create a row for this employee
         employee_row = {
+            "employee_id": employee_id,
             "employee_name": emp.employee_name,
             "days_available": days_count,
             "hours_per_day": daily_working_hours,
@@ -791,6 +792,30 @@ def get_deployment_rate_data(filters):
     result_data.sort(key=lambda x: -x.get('percentage_billable', 0) if x.get('employee_name') != 'Total' else -999)
     
     return result_data
+
+
+def get_billable_summary(employees, from_date, to_date):
+    """Deployment Rate figures per employee for the desktop app, so its Billable % is the
+    report's own: billable hours / working hours of the whole period (not capped at 100).
+    Employees outside the Productify user list are left out."""
+    if not employees:
+        return {}
+    _, rows = execute({
+        "from_date": from_date,
+        "to_date": to_date,
+        "employee": list(employees),
+        "show_employee": 1,
+        "show_deployment_rate": 1,
+    })
+    return {
+        row["employee_id"]: {
+            "billing_seconds": round(3600 * flt(row["total_billable"])),
+            "internal_seconds": round(3600 * flt(row["internal_hours"])),
+            "required_seconds": round(3600 * flt(row["weekly_hours"])),
+            "billable_percent": flt(row["percentage_billable"]),
+        }
+        for row in rows
+    }
 
 
 def get_issue_project_flags(issue_hours):

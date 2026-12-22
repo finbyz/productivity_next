@@ -9,7 +9,7 @@ import frappe
 from frappe.utils import flt, get_datetime, now_datetime, nowdate
 
 from productivity_next.productivity_next.report.project_time_analysis.project_time_analysis import (
-	execute as project_time_analysis,
+	get_billable_summary,
 	get_total_working_hours,
 )
 
@@ -17,7 +17,7 @@ from productivity_next.productivity_next.report.project_time_analysis.project_ti
 TEAM_CACHE_SECONDS = 3 * 60 * 60
 RESPONSE_CACHE_SECONDS = 60 * 60
 TEAM_CACHE_PREFIX = "productivity_next:team_productivity:team:v4"
-RESPONSE_CACHE_PREFIX = "productivity_next:team_productivity:response:v11"
+RESPONSE_CACHE_PREFIX = "productivity_next:team_productivity:response:v12"
 MAX_TREE_DEPTH = 50
 # Working hours for today count from this time (site time, IST) up to now.
 OFFICE_START = time(9, 30)
@@ -296,23 +296,11 @@ def _expected_times(team, start, end):
 
 
 def _billing_times(team, start, end):
-	"""Billable project time per member: the Project Time Analysis rows for non-internal
-	customers' projects, the Billing figure of the Dashboard's Project Time card."""
+	"""Billable time and Billable % per member, as in Project Time Analysis (Deployment Rate)."""
 	employees = [row.name for row in team]
-	members = set(employees)
-	_, rows = project_time_analysis({
-		"from_date": start.isoformat(),
-		"to_date": end.isoformat(),
-		"employee": employees,
-		"show_employee": 1,
-		"show_details": 1,
-		"is_internal_project": 0,
-	})
-	hours = defaultdict(float)
-	for row in rows or []:
-		if isinstance(row, dict) and row.get("employee_id") in members:
-			hours[row["employee_id"]] += flt(row.get("total_hours"))
-	return {employee: {"billing_seconds": round(3600 * hours[employee])} for employee in employees}
+	summary = get_billable_summary(employees, start.isoformat(), end.isoformat())
+	empty = {"billing_seconds": 0, "internal_seconds": 0, "required_seconds": 0, "billable_percent": 0}
+	return {employee: summary.get(employee, empty) for employee in employees}
 
 
 def _response_cache_key(start, end):
@@ -377,7 +365,8 @@ def get_team_productivity(from_date: str, to_date: str, without_cache=0):
 	call_seconds, internal_meeting_seconds and external_meeting_seconds split active time (each second
 	counted once; meetings, then calls, then application). expected_seconds is
 	the working time due in the period so far (Project Time Analysis rule; today from 9:30).
-	billing_seconds is billable project time (the Project Time card's Billing figure).
+	billing_seconds, required_seconds and billable_percent are Project Time Analysis' Deployment
+	Rate figures (billable hours, working hours of the whole period, % Billable).
 	"""
 	start, end = _date_range(from_date, to_date)
 	if frappe.session.user == "Guest":
