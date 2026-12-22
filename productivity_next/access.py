@@ -11,6 +11,9 @@ Rule (agreed 1 Nov 2026, widened 2 Nov 2026):
 Endpoints called by the desktop / mobile apps start in observe mode: a call that the
 rule would refuse is only written to logs/productify_access.log. Endpoints listed in
 site_config "productify_access_enforce" (or all, with "*") refuse such calls instead.
+
+Calls from someone not signed in are always refused (22 Dec 2026), except where the endpoint passes
+guest_ok=True: the mobile app still calls two endpoints without its sign-in.
 """
 
 import frappe
@@ -66,11 +69,12 @@ def _enforced(endpoint):
 	return setting == "*" or endpoint in setting
 
 
-def check_employee_access(*targets, enforce=False):
+def check_employee_access(*targets, enforce=False, guest_ok=False):
 	"""Check the caller may see every target (Employee or User ID; empty = caller's own data).
 
 	Returns True when allowed. Otherwise logs the call, and raises PermissionError when the
-	endpoint is enforced (by argument or by site_config).
+	endpoint is enforced (by argument or by site_config) or the caller is not signed in
+	(unless guest_ok).
 	"""
 	user = frappe.session.user
 	reason = None
@@ -91,6 +95,9 @@ def check_employee_access(*targets, enforce=False):
 
 	endpoint = (frappe.request.path.rsplit("/", 1)[-1] if getattr(frappe, "request", None) else "") or "?"
 	enforce = enforce or _enforced(endpoint)
+	# web calls only: background jobs and scripts have no request
+	if user == "Guest" and not guest_ok and getattr(frappe, "request", None):
+		enforce = True
 	# Frappe sets these loggers to ERROR level, so write at that level
 	frappe.logger("productify_access", allow_site=True, max_size=5_000_000, file_count=5).error(
 		f"{'DENIED' if enforce else 'WOULD-DENY'} {endpoint} caller={user} targets={list(targets)} reason={reason}"

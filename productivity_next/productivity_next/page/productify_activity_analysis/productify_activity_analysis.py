@@ -16,10 +16,11 @@ from productivity_next.activity_time import activity_breakdown
 from productivity_next.access import validate_sql_args
 
 # Sidebar Activity Data code starts
+# The mobile app calls this without its sign-in: drop allow_guest and guest_ok once it is fixed
 @frappe.whitelist(allow_guest=True)
 def get_activity_chart_data(user = None,start_date=None, end_date=None):
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user, guest_ok=True)
     if user == "Administrator":
         return {}
     # values are passed to the database separately, never pasted into the SQL text
