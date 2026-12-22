@@ -1405,9 +1405,10 @@ def get_profile_photo(**kwargs):
             "encoded_string": None,
         }
 
+# The mobile app calls this without its sign-in: drop allow_guest and guest_ok once it is fixed
 @frappe.whitelist(allow_guest=True)
 def get_allowed_modules(employee=None):
-    check_employee_access(employee)
+    check_employee_access(employee, guest_ok=True)
     if not employee:
         return []
     modules = {}
@@ -1419,7 +1420,7 @@ def get_allowed_modules(employee=None):
 
 
 # Mobile App APIs
-@frappe.whitelist(allow_guest=True, methods=['POST', 'GET'])
+@frappe.whitelist(methods=['POST', 'GET'])
 def location():
     if frappe.request.method == "POST":
         data = json.loads(frappe.request.data)
@@ -2558,7 +2559,7 @@ def working_hour_exception_details(doc_id):
 
     return data[0]
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist()
 def submit_working_hour_exception_reason(doc_id,reason):
     if not doc_id or not reason:
         frappe.throw("Both Document ID and Reason are required")
