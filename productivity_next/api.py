@@ -192,6 +192,24 @@ def get_project_time_analysis(from_date=None, to_date=None, employee=None, witho
     return _filter_project_time_analysis_for_employee(result, employee)
 
 
+@frappe.whitelist(methods=["GET"])
+def get_billable_summary(from_date=None, to_date=None, employee=None):
+    """One accessible employee's Billable % as in Project Time Analysis (Deployment Rate)."""
+    if not from_date or not to_date:
+        frappe.throw(_("From Date and To Date are required."), frappe.ValidationError)
+    start, end = _parse_productivity_date(from_date), _parse_productivity_date(to_date)
+    if start > end:
+        frappe.throw(_("From Date cannot be after To Date."), frappe.ValidationError)
+    employee = _normalize_project_time_analysis_employee(employee)
+    check_employee_access(employee, enforce=True)
+
+    from productivity_next.productivity_next.report.project_time_analysis.project_time_analysis import (
+        get_billable_summary as billable_summary,
+    )
+
+    return billable_summary([employee], start.isoformat(), end.isoformat()).get(employee)
+
+
 
 @frappe.whitelist(allow_guest=True)
 def login(username, password, purpose):
