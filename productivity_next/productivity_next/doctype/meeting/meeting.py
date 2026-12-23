@@ -273,6 +273,34 @@ def _meeting_team(user):
 	return cache[user]
 
 
+# Other apps can widen (never narrow) who sees a Meeting, e.g. "the project's team":
+#   meeting_visibility_conditions = ["app.module.fn"]      fn(user) -> SQL on `tabMeeting`, or ""
+#   meeting_visibility_has_permission = ["app.module.fn"]  fn(doc, user) -> bool
+# A hook that fails is logged and ignored, so it can only ever show less.
+
+def _extra_visibility_sql(user):
+	parts = []
+	for method in frappe.get_hooks("meeting_visibility_conditions"):
+		try:
+			cond = frappe.get_attr(method)(user)
+		except Exception:
+			frappe.log_error(title="Meeting visibility hook failed")
+			cond = ""
+		if cond:
+			parts.append(f" OR ({cond})")
+	return "".join(parts)
+
+
+def _extra_visibility(doc, user):
+	for method in frappe.get_hooks("meeting_visibility_has_permission"):
+		try:
+			if frappe.get_attr(method)(doc, user):
+				return True
+		except Exception:
+			frappe.log_error(title="Meeting visibility hook failed")
+	return False
+
+
 def get_permission_query_conditions(user=None):
 	user = user or frappe.session.user
 	if _sees_all_meetings(user):
@@ -292,7 +320,7 @@ def get_permission_query_conditions(user=None):
 			SELECT 1 FROM `tabMeeting Company Representative` rep
 			WHERE rep.parent = `tabMeeting`.name AND rep.parenttype = 'Meeting'
 			  AND ({participant})
-		))"""
+		){_extra_visibility_sql(user)})"""
 
 
 def has_permission(doc, ptype=None, user=None, debug=False):
@@ -310,7 +338,7 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 		if rep.get("emp_user_id") in users or rep.get("employee") in employees:
 			return True
 
-	return False
+	return _extra_visibility(doc, user)
 
 
 
