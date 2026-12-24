@@ -28,6 +28,7 @@ from frappe.utils import (
     validate_email_address,
 )
 from geopy.distance import geodesic
+from pypika.functions import IfNull
 from pypika.terms import Case
 import pytz
 from redis.exceptions import LockError, RedisError
@@ -2194,6 +2195,11 @@ def get_tasks(assignee=None, start_date=None, end_date=None,filters=None):
         )
         .orderby(Task.modified, order=Order.desc)
     )
+    # Open tasks put on hold (e.g. with their project) are not listed, as in the Task reports.
+    # Tasks worked on in the period still are (_worked_tasks_not_listed), so the time adds up.
+    # The field is not part of this app, so other sites may not have it.
+    if frappe.get_meta("Task").has_field("on_hold"):
+        query = query.where((Task.status == "Completed") | (IfNull(Task.on_hold, 0) == 0))
 
     tasks = query.run(as_dict=True)
     tasks.extend(_worked_tasks_not_listed(assignee, start_date, end_date, tasks))
