@@ -1453,9 +1453,9 @@ def use_task_project(logs, task_projects):
     return logs
 
 
-def create_timesheet_logs(date=None):
-    # Runs after midnight for the previous day, so late activity and late uploads are included
-    date = getdate(date) if date else getdate(add_days(today(), -1))
+def day_logs(date, employees=None):
+    """{employee: activity of the day, every minute counted once}, for all users or only `employees`."""
+    date = getdate(date)
     day_start = get_datetime(date)
     next_day = day_start + timedelta(days=1)
     applications = frappe.get_all(
@@ -1464,6 +1464,7 @@ def create_timesheet_logs(date=None):
         filters={
             # a row dated the day before can run past midnight into this day (clipped below)
             "date": ["between",[add_days(date, -1),date]],
+            **({"employee": ["in", employees]} if employees else {}),
         }
     )
     
@@ -1483,7 +1484,8 @@ def create_timesheet_logs(date=None):
     task_projects = {}
     applications = group_logs_by_employee(use_task_project(applications, task_projects))
     calls = group_logs_by_employee(use_task_project(calls, task_projects))
-    employees = frappe.get_all('List of User', fields=['employee'],pluck='employee')
+    if not employees:
+        employees = frappe.get_all('List of User', fields=['employee'],pluck='employee')
     
     # merge application logs
     for employee, logs in applications.items():
@@ -1508,7 +1510,49 @@ def create_timesheet_logs(date=None):
             {**log, "from_time": start, "to_time": end}
             for start, end, _rank, log in allocate(intervals)
         ]
+    return merged_logs
 
+
+def fill_time_logs(timesheet, logs):
+    """Add one Timesheet row per activity log."""
+    for log in normalize_non_overlapping_logs(logs):
+        seconds = (log["to_time"] - log["from_time"]).total_seconds()
+        hours = seconds / 3600
+        if seconds <= 0:
+            print("Invalid log duration, skipping:", log)
+            continue
+        activity_type = ""
+        if log.get("meeting"):
+            activity_type = "Meeting"
+        elif log.get("call_id"):
+            activity_type = "Call"
+        elif log.get("issue"):
+            activity_type = "Issue"
+        elif log.get("task"):
+            activity_type = "Task"
+        elif log.get("project"):
+            activity_type = "Project"
+        else:
+            activity_type = "No Task"
+
+        description = get_activity_description(log)
+        timesheet.append("time_logs", {
+            "activity_type": activity_type,
+            "task": log.get("task"),
+            "project": log.get("project"),
+            "issue": log.get("issue"),
+            "hours": hours,
+            "from_time": log["from_time"],
+            "to_time": log["to_time"],
+            "description": description
+        })
+
+
+def create_timesheet_logs(date=None):
+    # Runs after midnight for the previous day, so late activity and late uploads are included
+    date = getdate(date) if date else getdate(add_days(today(), -1))
+    employees = frappe.get_all('List of User', fields=['employee'],pluck='employee')
+    merged_logs = day_logs(date, employees)
     created_count = 0
     
     for employee in employees:
@@ -1534,45 +1578,10 @@ def create_timesheet_logs(date=None):
             timesheet.employee = employee
             print("Creating new Timesheet for:", employee)
         timesheet.is_created_by_productify = True
-        employee_merged_logs = normalize_non_overlapping_logs(
-            merged_logs.get(employee, [])
-        )
-
-        print("Logs for employee:", len(employee_merged_logs))
-        if not employee_merged_logs:
+        if not merged_logs.get(employee):
             print("No logs found for employee, skipping timesheet creation")
             continue
-        for log in employee_merged_logs:
-            seconds = (log["to_time"] - log["from_time"]).total_seconds()
-            hours = seconds / 3600
-            if seconds <= 0:
-                print("Invalid log duration, skipping:", log)
-                continue
-            activity_type = ""
-            if log.get("meeting"):
-                activity_type = "Meeting"
-            elif log.get("call_id"):
-                activity_type = "Call"
-            elif log.get("issue"):
-                activity_type = "Issue"
-            elif log.get("task"):
-                activity_type = "Task"
-            elif log.get("project"):
-                activity_type = "Project"
-            else:
-                activity_type = "No Task"
-
-            description = get_activity_description(log)
-            timesheet.append("time_logs", {
-                "activity_type": activity_type,
-                "task": log.get("task"),
-                "project": log.get("project"),
-                "issue": log.get("issue"),
-                "hours": hours,
-                "from_time": log["from_time"],
-                "to_time": log["to_time"],
-                "description": description
-            })
+        fill_time_logs(timesheet, merged_logs[employee])
         try:
             if timesheet.time_logs:
                 timesheet.save()
