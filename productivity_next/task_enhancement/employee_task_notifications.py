@@ -368,15 +368,20 @@ def remind_pending_tasks():
 	if not free:
 		return {}
 
+	filters = {
+		"assignee": ["in", list(free)],
+		"status": ["not in", TERMINAL_STATUSES + NOT_PENDING_STATUSES],
+		# Like the Productify task list: only tasks whose expected start has come.
+		"exp_start_date": ["<=", nowdate()],
+	}
+	# Nor tasks put on hold. The field is not part of this app, so other sites may not have it.
+	if frappe.get_meta("Task").has_field("on_hold"):
+		filters["on_hold"] = 0
+
 	pending = defaultdict(list)
 	for task in frappe.get_all(
 		"Task",
-		filters={
-			"assignee": ["in", list(free)],
-			"status": ["not in", TERMINAL_STATUSES + NOT_PENDING_STATUSES],
-			# Like the Productify task list: only tasks whose expected start has come.
-			"exp_start_date": ["<=", nowdate()],
-		},
+		filters=filters,
 		fields=["name", "subject", "status", "exp_end_date", "assignee"],
 		limit_page_length=0,
 		order_by="",
