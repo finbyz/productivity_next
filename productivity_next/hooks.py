@@ -69,7 +69,6 @@ flow_tools = [
     "productivity_next.flow_tools.tasks.project_status",
 ]
 
-before_migrate = ["productivity_next.schedule.create_auto_email_report","productivity_next.schedule.create_auto_email_report_weekly"]
 doc_events = {
     "Meeting": {
         "before_validate": "productivity_next.meeting_sync.meeting_events.before_validate",
@@ -197,7 +196,12 @@ fixtures = [
 
 # before_install = "productivity_next.install.before_install"
 after_install = "productivity_next.setup.install.after_install"
-after_migrate = "productivity_next.meeting_sync.install.ensure_meeting_fields"
+after_migrate = [
+    "productivity_next.meeting_sync.install.ensure_meeting_fields",
+    # after the schema sync: these read List of User.send_productivity_report
+    "productivity_next.schedule.create_auto_email_report",
+    "productivity_next.schedule.create_auto_email_report_weekly",
+]
 
 
 # Apps screen tile (added Dec 2026, FinByz logo set)
