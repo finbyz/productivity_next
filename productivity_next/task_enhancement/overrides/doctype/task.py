@@ -7,6 +7,7 @@ from frappe.utils import flt
 from datetime import date
 from erpnext.projects.doctype.task.task import Task as _Task
 
+from productivity_next.task_enhancement.task_comments import clear_waiting_fields
 from frappe.model.workflow import set_workflow_state_on_action, WorkflowPermissionError, get_workflow, get_transitions
 
 
@@ -78,6 +79,7 @@ class Task(_Task):
 	
 	def before_validate(self):
 		self.set_completed_on_and_completed_by()
+		clear_waiting_fields(self)
 		self.set_color()
 		self.validate_parent_task()
 

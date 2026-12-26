@@ -8,6 +8,8 @@ from uuid import uuid4
 import frappe
 from frappe.utils import escape_html, nowdate
 
+from productivity_next.task_enhancement.task_comments import has_waiting_fields, is_waiting
+
 
 TERMINAL_STATUSES = ("Completed", "Cancelled", "Closed")
 PREFIX = "productivity_next:employee_active_tasks"
@@ -378,15 +380,19 @@ def remind_pending_tasks():
 	if frappe.get_meta("Task").has_field("on_hold"):
 		filters["on_hold"] = 0
 
+	# A task pending on the client, another task ... is not chased before its follow-up date.
+	waiting_fields = ["waiting_on", "waiting_follow_up"] if has_waiting_fields() else []
+
 	pending = defaultdict(list)
 	for task in frappe.get_all(
 		"Task",
 		filters=filters,
-		fields=["name", "subject", "status", "exp_end_date", "assignee"],
+		fields=["name", "subject", "status", "exp_end_date", "assignee", *waiting_fields],
 		limit_page_length=0,
 		order_by="",
 	):
-		pending[task.assignee].append(task)
+		if not is_waiting(task):
+			pending[task.assignee].append(task)
 
 	cache = frappe.cache()
 	sent = {}

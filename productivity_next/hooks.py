@@ -197,7 +197,10 @@ fixtures = [
 
 # before_install = "productivity_next.install.before_install"
 after_install = "productivity_next.setup.install.after_install"
-after_migrate = "productivity_next.meeting_sync.install.ensure_meeting_fields"
+after_migrate = [
+    "productivity_next.meeting_sync.install.ensure_meeting_fields",
+    "productivity_next.task_enhancement.task_comments.ensure_task_fields",
+]
 
 
 # Apps screen tile (added Dec 2026, FinByz logo set)
