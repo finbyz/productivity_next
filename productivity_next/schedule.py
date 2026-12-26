@@ -1199,48 +1199,47 @@ def get_report_config(frequency: Literal["Daily", "Weekly"]) -> Dict[str, Any]:
 def setup_auto_email_report(frequency: Literal["Daily", "Weekly"]) -> None:
     """Sets up or updates an auto email report based on frequency."""
     try:
-        # Get email configuration
-        email_account = frappe.get_value("Email Account", filters={"default_outgoing": 1})
-            
-        # Get user emails
-        employees = frappe.get_all("List of User", fields=["user_id"])
-        if not employees:
-            frappe.throw("No users found in List of User")
-            
-        email_to_field = "\n".join(user['user_id'] for user in employees)
-        
-        # Check for existing reports with this frequency
-        existing_reports = frappe.get_all(
+        recipients = get_productivity_report_recipients()
+        report_name = frappe.db.get_value(
             "Auto Email Report",
-            filters={
-                "report": "Employee Productivity Matrix",
-                "frequency": frequency
-            }
+            {"report": "Employee Productivity Matrix", "frequency": frequency},
         )
-        
-        if existing_reports:
-            # Update the first existing report
-            doc = frappe.get_doc("Auto Email Report", existing_reports[0].name)
-            doc.email_to = email_to_field
-            doc.description = get_email_template("daily" if frequency == "Daily" else "weekly")
-            doc.save()
-                
-            frappe.msgprint(f"Updated existing {frequency} report")
+
+        if not recipients:
+            # Email To is mandatory, so an empty list means switching the report off
+            if report_name:
+                frappe.db.set_value("Auto Email Report", report_name, "enabled", 0)
         else:
-            # Create new report only if none exist
-            doc = frappe.new_doc("Auto Email Report")
-            doc.update(get_report_config(frequency))
-            doc.sender = email_account
-            doc.email_to = email_to_field
-            doc.description = get_email_template("daily" if frequency == "Daily" else "weekly")
-            doc.insert()
-            frappe.msgprint(f"Created new {frequency} report")
-        
+            save_auto_email_report(report_name, frequency, recipients)
+
         frappe.db.commit()
-        frappe.msgprint(f"{frequency} report setup completed successfully")
-        
     except Exception as e:
         frappe.log_error(f"Failed to setup {frequency} auto email report: {str(e)}")
+
+def save_auto_email_report(report_name, frequency: Literal["Daily", "Weekly"], recipients: list[str]) -> None:
+    if report_name:
+        doc = frappe.get_doc("Auto Email Report", report_name)
+    else:
+        doc = frappe.new_doc("Auto Email Report")
+        doc.update(get_report_config(frequency))
+        doc.sender = frappe.get_value("Email Account", filters={"default_outgoing": 1})
+
+    doc.email_to = "\n".join(recipients)
+    doc.description = get_email_template(frequency.lower())
+    doc.save()
+
+def get_productivity_report_recipients() -> list[str]:
+    """Active users with Send Productivity Report ticked in Productify Subscription."""
+    return frappe.get_all(
+        "List of User",
+        filters={
+            "send_productivity_report": 1,
+            "status": ["!=", "Inactive"],
+            "user_id": ["is", "set"],
+        },
+        pluck="user_id",
+        order_by="idx",
+    )
 
 def create_auto_email_report():
     """Creates or updates daily auto email report."""
