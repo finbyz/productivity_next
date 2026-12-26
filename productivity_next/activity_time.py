@@ -107,7 +107,7 @@ def employee_activity(employee, start_at, end_at):
         (CALL, """
             SELECT name, task, project, issue, call_datetime AS start_time,
                 ADDTIME(call_datetime, SEC_TO_TIME(duration)) AS end_time, calltype,
-                IF(link_to = 'Company', 1, 0) AS is_internal
+                IF(link_to IN ('Company', 'Employee'), 1, 0) AS is_internal
             FROM `tabEmployee Fincall`
             WHERE employee = %(employee)s AND `date` BETWEEN %(from_day)s AND %(to_day)s
                 AND calltype NOT IN ('Missed', 'Rejected')
@@ -147,7 +147,7 @@ def activity_breakdown(employee, from_date, to_date):
     """One employee's tracked time in the period (to_date included), every second counted
     once by the rule above, split into parts that add up to "total" (seconds):
     call_incoming / call_outgoing / call_other (calls with a customer or other party),
-    call_internal_incoming / call_internal_outgoing / call_internal_other (link_to Company),
+    call_internal_incoming / call_internal_outgoing / call_internal_other (link_to Employee or Company),
     meeting_internal / meeting_external, application_web (a URL) / application_app,
     plus the sums call, meeting and application. Idle time is not subtracted here.
     """

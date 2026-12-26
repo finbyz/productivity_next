@@ -6,12 +6,37 @@ from frappe.model.document import Document
 import frappe
 from frappe.utils.data import format_datetime
 from frappe.utils import format_duration
+from productivity_next.employee_numbers import (
+    INTERNAL_LINKS,
+    employee_for_number,
+    is_current_employee_number,
+    number_holders,
+)
 
 
 class EmployeeFincall(Document):
     def validate(self):
-        if not self.contact or self.contact == "" or self.contact is None:
+        holders = number_holders()
+        self.link_colleague(holders)
+        if (
+            not self.contact
+            and self.link_to != "Employee"
+            and not is_current_employee_number(self.customer_no, holders)
+        ):
             self.create_notification_log()
+
+    def link_colleague(self, holders):
+        """A colleague's number is an internal call, whoever else has the same number."""
+        colleague = employee_for_number(self.customer_no, self.date or self.call_datetime, holders)
+        if not colleague:
+            return
+        if self.link_to not in INTERNAL_LINKS:
+            self.contact = None
+            if self.is_new() and self.link_to:
+                # it was picked for the customer or lead with this number
+                self.project = None
+        self.link_to = "Employee"
+        self.link_name = colleague
 
     def create_notification_log(self):
         doc = frappe.new_doc("Notification Log")
@@ -35,6 +60,8 @@ class EmployeeFincall(Document):
         if frappe.db.exists("Contact", self.contact):
             contact = frappe.get_doc("Contact", self.contact)
             return f"{contact.first_name or ''} {contact.last_name if contact.last_name else ''}"
+        if self.link_to == "Employee" and self.link_name:
+            return frappe.db.get_value("Employee", self.link_name, "employee_name")
         return None
 
     def get_comment(self):
