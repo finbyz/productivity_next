@@ -772,6 +772,9 @@ def send_user_list(user_list):
     productify_subscription = frappe.get_doc("Productify Subscription", organization_name)
     payload = json.dumps({"users": user_list, "erpnext_url": frappe.utils.get_url()})
     users = json.loads(user_list)
+    report_choice = {
+        row.employee: row.send_productivity_report for row in productify_subscription.list_of_users
+    }
     productify_subscription.list_of_users = []
     for user in users:
         productify_subscription.append(
@@ -782,6 +785,7 @@ def send_user_list(user_list):
                 "application_usage": user.get("application_usage"),
                 "sales_person": user.get("sales_person"),
                 "disable_stop_button": 1,
+                "send_productivity_report": report_choice.get(user.get("name"), 1),
             },
         )
     productify_subscription.save(ignore_permissions=True)
