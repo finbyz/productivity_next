@@ -4,6 +4,7 @@
 
 from __future__ import unicode_literals
 import frappe
+from productivity_next.task_enhancement.task_comments import WAITING_FIELDS
 from frappe import _
 from frappe.utils import cstr, getdate
 
@@ -1009,7 +1010,7 @@ def copy_single_task(task_name, new_project, new_assignee, new_parent):
     # Copy all standard fields
     exclude_fields = ['name', 'parent_task', 'project', 'assignee', 'creation', 
                      'modified', 'modified_by', 'owner', 'docstatus', 'idx','depends_on', 'status', 'exp_start_date',
-                     'exp_end_date','workflow_state']
+                     'exp_end_date','workflow_state', *WAITING_FIELDS]
     for field in orig_task.meta.fields:
         if field.fieldname not in exclude_fields:
             new_task.set(field.fieldname, orig_task.get(field.fieldname))
