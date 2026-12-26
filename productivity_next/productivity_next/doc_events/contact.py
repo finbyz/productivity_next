@@ -1,6 +1,8 @@
 import frappe
 import re
 
+from productivity_next.employee_numbers import employee_for_number, number_holders
+
 def validate(self, method):
 
     if normalize_and_check_duplicates(self):
@@ -105,14 +107,26 @@ def update_contacts(contacts, phone_nos, links):
         WHERE customer_no IN %(client_no)s
     """, {"client_no": client_no_tuple})
 
+    # Calls with a colleague stay with the employee, whoever else has the same number
+    holders = number_holders()
+    colleague_calls = tuple(
+        call.name
+        for call in frappe.db.sql("""
+            SELECT name, customer_no, date FROM `tabEmployee Fincall`
+            WHERE customer_no IN %(client_no)s
+        """, {"client_no": client_no_tuple}, as_dict=True)
+        if employee_for_number(call.customer_no, call.date, holders)
+    ) or ("",)
+
     # SQL query to update the Employee Fincall
     frappe.db.sql("""
         UPDATE `tabEmployee Fincall`
         SET contact = %(contact_name)s,
             link_to = %(link_to)s,
             link_name = %(link_name)s
-        WHERE customer_no IN %(client_no)s
+        WHERE customer_no IN %(client_no)s AND name NOT IN %(colleague_calls)s
     """, {
+        "colleague_calls": colleague_calls,
         "contact_name": contacts,
         "link_to": link_doctype,
         "link_name": link_name,
@@ -127,7 +141,8 @@ def update_contacts(contacts, phone_nos, links):
             UPDATE `tabEmployee Fincall`
             SET project = %(project)s
             WHERE customer_no IN %(client_no)s AND IFNULL(project, '') = ''
-        """, {"project": call_project, "client_no": client_no_tuple})
+                AND name NOT IN %(colleague_calls)s
+        """, {"project": call_project, "client_no": client_no_tuple, "colleague_calls": colleague_calls})
 
     # Clear the cache
     frappe.clear_cache()
