@@ -1,7 +1,6 @@
 """Task comments and "Pending on ..." for the Productify desktop app.
 
-A task can wait on something outside the person doing it: the client, a team member, another
-task. That is kept apart from Task.status (ERPNext's daily overdue job rewrites the status of
+A task can wait on something outside the team: the client, another task. That is kept apart from Task.status (ERPNext's daily overdue job rewrites the status of
 late tasks) and from Task.on_hold (projects parked as a whole, hidden from the task lists).
 The task stays in every list; the screens show "Pending on Client" and the reason.
 
@@ -13,7 +12,8 @@ from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import cint, escape_html, get_fullname, getdate, now_datetime, nowdate
 
-WAITING_ON = ("Client", "Team member", "Another task", "Other")
+# A colleague is not a choice: the task is transferred to them and shows in Pending On (assignee)
+WAITING_ON = ("Client", "Another task", "Other")
 WAITING_FIELDS = ("waiting_on", "waiting_reason", "waiting_since", "waiting_by", "waiting_follow_up")
 FINISHED = ("Completed", "Cancelled", "Closed", "Template")
 MAX_LENGTH = 2000
@@ -79,7 +79,7 @@ def is_waiting(task):
 
 @frappe.whitelist(methods=["POST"])
 def set_waiting(task, waiting_on, reason, follow_up=None):
-	"""Mark the task as pending on the client, a team member, another task or something else."""
+	"""Mark the task as pending on the client, another task or something else."""
 	doc = _task(task, "write")
 	if waiting_on not in WAITING_ON:
 		frappe.throw(_("Choose who or what the task is pending on."), frappe.ValidationError)
@@ -133,9 +133,6 @@ def transfer_task(task, assignee, note):
 		frappe.throw(_("The task is already pending on {0}.").format(get_fullname(assignee)), frappe.ValidationError)
 
 	doc.assignee = assignee
-	if doc.get("waiting_on") == "Team member":
-		for field in WAITING_FIELDS:
-			doc.set(field, None)
 	doc.save()
 	label = _("Transferred to {0}").format(get_fullname(assignee))
 	_add_comment(doc, note, label)
