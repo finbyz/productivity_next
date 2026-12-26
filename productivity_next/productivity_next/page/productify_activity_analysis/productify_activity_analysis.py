@@ -764,7 +764,7 @@ def type_of_calls(user = None,start_date=None,end_date=None):
             COUNT(*) AS fincall_count,
             round(SUM(duration)/60,2) as total_duration
         FROM `tabEmployee Fincall`
-        Where date >= '{start_date}' and date <= '{end_date}' and employee = '{user}' and (link_to = 'Company' and link_to is not null)
+        Where date >= '{start_date}' and date <= '{end_date}' and employee = '{user}' and link_to IN ('Company', 'Employee')
     """, as_dict=True)
 
     external_fincall_data = frappe.db.sql(f"""
@@ -772,7 +772,7 @@ def type_of_calls(user = None,start_date=None,end_date=None):
             COUNT(*) AS fincall_count,
             round(SUM(duration)/60,2) as total_duration
         FROM `tabEmployee Fincall`
-        Where date >= '{start_date}' and date <= '{end_date}' and employee = '{user}' and (link_to != 'Company' or link_to is null)
+        Where date >= '{start_date}' and date <= '{end_date}' and employee = '{user}' and (link_to NOT IN ('Company', 'Employee') or link_to is null)
     """, as_dict=True)
     data = []
     data.append({
@@ -805,7 +805,7 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
             COUNT(*) AS fincall_count,
             COALESCE(SUM(duration), 0) AS total_duration
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}' and (link_to != 'Company' or link_to is null)
+        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}' and (link_to NOT IN ('Company', 'Employee') or link_to is null)
         GROUP BY calltype
     """, as_dict=True)
 
@@ -836,7 +836,7 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
             COUNT(*) AS fincall_count,
             COALESCE(SUM(duration), 0) AS total_duration
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}' and link_to = 'Company' and link_to is not null
+        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}' and link_to IN ('Company', 'Employee')
         GROUP BY calltype
     """, as_dict=True)
 
