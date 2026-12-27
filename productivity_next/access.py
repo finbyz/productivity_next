@@ -96,6 +96,28 @@ EMPLOYEE_LOGS = (
 )
 
 
+# Whoever may open a Lead reads what was done on it, by whoever (Mukesh, 27 Dec 2026): its
+# meetings, their transcripts and its calls. Reading only: changing stays with the people of the record.
+READ_TYPES = {"read", "select", "print", "report", "export"}
+
+
+def readable_leads_sql(user):
+	"""Subquery with the names of the Leads the user may read; "" when there are none."""
+	if not is_staff(user) or not frappe.has_permission("Lead", "read", user=user):
+		return ""
+	from frappe.desk.reportview import build_match_conditions
+
+	match = (build_match_conditions("Lead", user=user) or "").replace("%%", "%")
+	return "select `tabLead`.name from `tabLead`" + (f" where {match}" if match else "")
+
+
+def can_read_lead(lead, user):
+	return bool(
+		lead and is_staff(user) and frappe.db.exists("Lead", lead)
+		and frappe.has_permission("Lead", "read", doc=lead, user=user)
+	)
+
+
 def log_query_conditions(user=None, doctype=None):
 	"""Lists of EMPLOYEE_LOGS show the employees the user may see. Client logins are left to
 	their role permissions (the Customer role may read screenshots of its own project)."""
@@ -106,7 +128,13 @@ def log_query_conditions(user=None, doctype=None):
 	if visible is None:
 		return ""
 	names = ", ".join(frappe.db.escape(name) for name in sorted(visible)) or "''"
-	return f"`tab{doctype}`.`employee` in ({names})"
+	condition = f"`tab{doctype}`.`employee` in ({names})"
+	if doctype == "Employee Fincall" and (leads := readable_leads_sql(user)):
+		condition = (
+			f"({condition} or (`tabEmployee Fincall`.link_to = 'Lead'"
+			f" and `tabEmployee Fincall`.link_name in ({leads})))"
+		)
+	return condition
 
 
 def log_has_permission(doc, ptype=None, user=None, debug=False):
@@ -120,7 +148,12 @@ def log_has_permission(doc, ptype=None, user=None, debug=False):
 	employees = {doc.get("employee")}
 	if doc.get("name") and not doc.is_new():
 		employees.add(frappe.db.get_value(doc.doctype, doc.name, "employee"))
-	return all(employee in visible for employee in employees if employee)
+	if all(employee in visible for employee in employees if employee):
+		return True
+	return bool(
+		doc.doctype == "Employee Fincall" and ptype in READ_TYPES
+		and doc.get("link_to") == "Lead" and can_read_lead(doc.get("link_name"), user)
+	)
 
 
 def note_refusal(reason, *targets, enforce=False):
