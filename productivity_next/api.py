@@ -573,7 +573,7 @@ def get_user_last_check_in_and_out(emp_id):
 @frappe.whitelist(allow_guest=False)
 def user_error_log(employee, error_message):
     staff_only()
-    check_employee_access(employee)
+    check_employee_access(employee or "?", enforce=True)
     try:
         doc = frappe.new_doc("User Error Log")
         doc.employee = employee
@@ -839,7 +839,7 @@ def get_active_projects():
     """
     staff_only()
     if not frappe.has_permission("Project", "read"):
-        note_refusal("open projects without Project read")
+        note_refusal("open projects without Project read", enforce=True)
     subcription = frappe.get_doc("Productify Subscription")
     if subcription.project_tracking and subcription.issue_tracking:
         projects = frappe.get_all(
@@ -852,7 +852,7 @@ def get_active_projects():
 @frappe.whitelist(methods=["GET"])
 def get_employee_last_callTime(employee=None):
     staff_only()
-    check_employee_access(employee)
+    check_employee_access(employee, enforce=True)
     if not employee:
         return {"message": "Something went wrong"}
 
@@ -928,7 +928,7 @@ def create_fincall(
     client=None,
 ):
     staff_only()
-    check_employee_access(employee)
+    check_employee_access(employee or "?", enforce=True)
     employee_details = frappe.db.get_value(
         "Employee",
         employee,
@@ -1113,7 +1113,7 @@ def calculate_total_working_hours(employee, from_date, to_date, daily_working_ho
 def get_home_dashboard_data_for_mobile_app(employee, start_date, end_date):
     staff_only()
     validate_sql_args(employee=employee, start_date=start_date, end_date=end_date)
-    check_employee_access(employee)
+    check_employee_access(employee or "?", enforce=True)
     values = sql_values(employee, start_date, end_date)
     data = {}
     weekday_hours = frappe.db.get_single_value('Productify Configuration', 'active_hours_per_day')
@@ -1318,7 +1318,7 @@ import re
 def get_meeting_data_for_mobile_app(user, start_date, end_date):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = {"user": user, "start_dt": f"{start_date} 00:00:00", "end_dt": f"{end_date} 23:59:59"}
     meetings = frappe.db.sql("""
     SELECT
@@ -1373,7 +1373,7 @@ def get_meeting_data_for_mobile_app(user, start_date, end_date):
 def get_application_data_for_mobile_app(user, start_date, end_date):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     data = {}
     total_web_data = frappe.db.sql("""
@@ -1487,7 +1487,7 @@ def location():
                     location_log_create(row, data.get('employee') or (row.get("extras") or {}).get("employee"))
 
 def location_log_create(row: dict, employee: str):
-    check_employee_access(employee)
+    check_employee_access(employee or "?", enforce=True)
     if frappe.db.exists("Location History", {"employee": employee, "uuid": row.get("uuid")}):
         return
     if row.get("timestamp"):
@@ -1531,7 +1531,7 @@ def location_log_create(row: dict, employee: str):
 @frappe.whitelist(methods=['GET','POST'])
 def get_map_plot(employee, start_date, end_date):
     staff_only()
-    check_employee_access(employee)
+    check_employee_access(employee or "?", enforce=True)
     return frappe.get_list(
         "Location History",
         filters={
@@ -1559,7 +1559,7 @@ def get_timeline(employee, start_date, end_date):
     """
     staff_only()
     validate_sql_args(employee=employee)
-    check_employee_access(employee)
+    check_employee_access(employee or "?", enforce=True)
     values = {"employee": employee}
     import math
     import traceback
@@ -2627,7 +2627,7 @@ def working_hour_exception_details(doc_id):
     if not doc_id:
         frappe.throw("Document ID is required")
 
-    check_employee_access(frappe.db.get_value("Working Hours Exception", doc_id, "employee"))
+    check_employee_access(frappe.db.get_value("Working Hours Exception", doc_id, "employee") or "?", enforce=True)
     data = frappe.db.sql("""
         SELECT employee_name, starting_date, total_hours, productivity_score
         FROM `tabWorking Hours Exception`
@@ -2646,7 +2646,7 @@ def submit_working_hour_exception_reason(doc_id,reason):
         frappe.throw("Both Document ID and Reason are required")
 
     doc = frappe.get_doc("Working Hours Exception", doc_id)
-    check_employee_access(doc.employee)
+    check_employee_access(doc.employee or "?", enforce=True)
 
     # Store JSON as string (only if short enough)
     if doc.reason:
@@ -2710,7 +2710,7 @@ def is_users_added_in_productify_subscription() -> bool:
 def fetch_followup_contacts(link_doctype,link_name):
     staff_only()
     if not frappe.has_permission("Contact", "read"):
-        note_refusal("contacts without Contact read", link_doctype, link_name)
+        note_refusal("contacts without Contact read", link_doctype, link_name, enforce=True)
     query = """
         SELECT DISTINCT
             c.full_name,
