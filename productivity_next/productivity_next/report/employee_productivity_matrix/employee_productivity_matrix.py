@@ -223,7 +223,7 @@ def get_employees():
 def user_analysis_data(start_date=None, end_date=None):
     staff_only()
     validate_sql_args(start_date=start_date, end_date=end_date)
-    check_employee_access("*")  # everyone's hours: staff outside that right are only logged
+    check_employee_access("*", enforce=True)  # everyone's hours
     employees = get_employees()
     if not employees:
         return {}

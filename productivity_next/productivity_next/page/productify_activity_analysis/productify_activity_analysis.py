@@ -203,7 +203,7 @@ def get_activity_chart_data(user = None,start_date=None, end_date=None):
 def work_intensity(user=None, start_date=None, end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user:
         return []
@@ -377,7 +377,7 @@ def overall_performance(employee=None, start_date=None, end_date=None):
 def overall_performance_timely(employee=None, date=None, hour=None):
     staff_only()
     validate_sql_args(employee=employee, date=date, hour=hour)
-    check_employee_access(employee)
+    check_employee_access(employee or "?", enforce=True)
     if not employee:
         return {
             "labels": [],
@@ -601,7 +601,7 @@ def _get_meeting_participants(meetings):
 def application_usage_time(user=None, start_date=None, end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user or user is None:
         return {
@@ -644,7 +644,7 @@ def application_usage_time(user=None, start_date=None, end_date=None):
 def web_browsing_time(user = None,start_date=None,end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user or user == None:
         return {
@@ -677,7 +677,7 @@ def web_browsing_time(user = None,start_date=None,end_date=None):
 def top_phone_calls(user=None, start_date=None, end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user:
         return {
@@ -768,7 +768,7 @@ def top_phone_calls(user=None, start_date=None, end_date=None):
 def type_of_calls(user = None,start_date=None,end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user or user == None:
         return {
@@ -1037,7 +1037,7 @@ def hourly_calls_analysis(user, start_date=None, end_date=None):
     # SQL query to group by contact, client, or customer_no
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     data = frappe.db.sql("""
         select sum(duration) as total_count, calltype, hour(call_datetime) as hour
@@ -1123,7 +1123,7 @@ def top_document_analysis(user, start_date=None, end_date=None):
 @frappe.whitelist()
 def user_activity_images(user, start_date=None, end_date=None, offset=0):
     staff_only()
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     data = frappe.get_all("Screen Screenshot Log", filters={"employee": user,"time": ["BETWEEN", [parse(start_date, dayfirst=True), parse(end_date, dayfirst=True)]]}, order_by="time desc", group_by="time", fields=["screenshot", "time","active_app"])
     for i in data:
         i["time_"] = frappe.format(i["time"], "Datetime")
