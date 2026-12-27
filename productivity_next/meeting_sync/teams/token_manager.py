@@ -2,19 +2,18 @@ import requests
 import frappe
 from datetime import datetime, timedelta
 
-_cached_token = None
-_token_expiry = None
+_tokens = {}  # (site, client id) -> (token, expiry); one worker process can serve several sites
 
 
 def get_access_token():
-    global _cached_token, _token_expiry
-
-    if _cached_token and _token_expiry and datetime.now() < _token_expiry - timedelta(minutes=5):
-        return _cached_token
-
-    settings = frappe.get_single("Meeting Sync Settings")
+    settings = frappe.get_cached_doc("Meeting Sync Settings")
     tenant_id = settings.tenant_id
     client_id = settings.client_id
+    key = (frappe.local.site, tenant_id, client_id)
+    token, expiry = _tokens.get(key) or (None, None)
+    if token and datetime.now() < expiry - timedelta(minutes=5):
+        return token
+
     client_secret = settings.get_password("client_secret")
 
     url = f"https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"
@@ -30,8 +29,8 @@ def get_access_token():
     res.raise_for_status()
 
     token_data = res.json()
-    _cached_token = token_data["access_token"]
-    _token_expiry = datetime.now() + timedelta(seconds=token_data["expires_in"])
+    token = token_data["access_token"]
+    _tokens[key] = (token, datetime.now() + timedelta(seconds=token_data["expires_in"]))
 
     frappe.logger().info("MS Graph access token refreshed successfully")
-    return _cached_token
+    return token
