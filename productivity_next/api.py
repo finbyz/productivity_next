@@ -2493,37 +2493,6 @@ def complete_todo(doctype, name, todo=None, assign_to=None, status="Completed", 
     return get({"doctype": doctype, "name": name})
 
 
-# @frappe.whitelist()
-# def get_defaults():
-#     result = frappe.db.sql("""
-#         SELECT 
-#             default_marketing_project,
-#             task_type 
-#         FROM 
-#             `tabProductify Subscription`
-#     """, as_dict=True)
-    
-#     if result and len(result) > 0:
-#         return result[0]
-#     return {}
-
-# @frappe.whitelist()
-# def get_defaults_productivity():
-#     result = frappe.db.sql("""
-#         SELECT 
-#             field,
-#             value
-#         FROM 
-#             `tabSingles`
-#         WHERE 
-#             doctype = 'Productify Subscription' 
-#             AND field IN ('default_marketing_project', 'task_type')
-#     """, as_dict=True)
-
-#     if result:
-#         return {row["field"]: row["value"] for row in result}
-#     return {}
-
 @frappe.whitelist()
 def get_defaults_productivity():
     staff_only()
