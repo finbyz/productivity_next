@@ -27,6 +27,8 @@ frappe.ui.form.on('Meeting', {
 		// fetch needs read on the Contact, which Projects Users do not have.
 		['*', 'Meeting'].forEach(k => { if (frm.fetch_dict[k]) delete frm.fetch_dict[k].contact_person; });
 		['*', 'Meeting Party Representative'].forEach(k => { if (frm.fetch_dict[k]) delete frm.fetch_dict[k].contact; });
+		// only tasks of the meeting's project
+		frm.set_query('task', () => frm.doc.project ? { filters: { project: frm.doc.project } } : {});
 	},
 	refresh: function(frm) {
 		frm.fields_dict.contact_person.get_query = function(doc) {
@@ -193,13 +195,15 @@ frappe.ui.form.on('Meeting', {
     },
 
 	project: function(frm) {
-        // When project changes, set a query on task field
-        frm.set_query('task', function() {
-            return {
-                filters: {
-                    project: frm.doc.project
-                }
-            };
+        // the task of the earlier project does not stay behind
+        const task = frm.doc.task, project = frm.doc.project;
+        if (!task || !project) return;
+        frappe.db.get_value('Task', task, 'project').then(r => {
+            const task_project = r.message && r.message.project;
+            if (task_project && task_project !== project && frm.doc.task === task && frm.doc.project === project) {
+                frm.set_value('task', null);
+                frappe.show_alert({ message: __('Task {0} belongs to another project, so it was removed.', [task]), indicator: 'orange' });
+            }
         });
     },
 	party: function(frm) {

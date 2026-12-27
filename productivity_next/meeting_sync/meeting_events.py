@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 
 from productivity_next.meeting_sync.common import GOOGLE_MEET, TEAMS
+from productivity_next.meeting_sync.meeting_rules import align_party_project_task
 
 # Set from the provider's call record; users may not change them on a synced meeting.
 SYNCED_LOCKED_FIELDS = ("meeting_from", "meeting_to")
@@ -39,6 +40,7 @@ def before_validate(doc, method=None):
 	set_meeting_source(doc)
 	prevent_synced_time_change(doc)
 	set_synced_arranged_by(doc)
+	align_party_project_task(doc)
 
 def set_synced_arranged_by(doc):
 	"""A synced (Teams / Google Meet) meeting organised by someone outside the company (or by
