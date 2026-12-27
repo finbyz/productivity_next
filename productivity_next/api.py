@@ -1887,8 +1887,7 @@ def ignore_location(latitude,longitude,user,description):
 def task_mail_remainder():
     # Enqueue the task for sending reminder emails
     staff_only()
-    if "System Manager" not in frappe.get_roles():
-        note_refusal("task reminder mails for everyone")
+    frappe.only_for("System Manager")
     try:
         frappe.enqueue(
             task_mails,  # Renamed function to send_task_mails for clarity
@@ -1901,14 +1900,13 @@ def task_mail_remainder():
     except Exception as e:
         return f"Error: {str(e)}"
 
-@frappe.whitelist()
+# Not whitelisted: only queued by task_mail_remainder
 def task_mails():
     """
     Sends reminder emails for tasks, but only to users who are listed in the "List of Users"
     child table of the "Productify Subscription" doctype and have "Active" status.
     """
 
-    staff_only()
     today = date.today() - timedelta(days=1)  # Past Date
     formatted_date = today.strftime("%d-%m-%Y")
     new_formatted_date = today.strftime("%d %B %Y")

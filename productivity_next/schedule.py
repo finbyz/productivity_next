@@ -288,6 +288,7 @@ def schedule_comments():
 @frappe.whitelist()
 def create_productify_work_summary():
     staff_only()
+    frappe.only_for("System Manager")
     from frappe.utils import nowdate, get_datetime, format_datetime,add_to_date, today, date_diff
     date = add_to_date(today(), days=-1)
     if frappe.db.exists('Productify Work Summary', {'date': date}):
@@ -433,6 +434,7 @@ def create_productify_work_summary():
 @frappe.whitelist()
 def create_productify_work_summary_today():
     staff_only()
+    frappe.only_for("System Manager")
     from frappe.utils import today
     date = today()
     employees = frappe.get_all('List of User', fields=['employee'])
