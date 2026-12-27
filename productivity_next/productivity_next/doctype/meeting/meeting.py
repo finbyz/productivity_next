@@ -10,7 +10,7 @@ import json
 from frappe.utils import cint, getdate, get_fullname, get_url_to_form,now_datetime, get_datetime
 # from erpnext.accounts.party import get_party_details
 from productivity_next.productivity_next.doctype.meeting_schedule.meeting_schedule import _get_party_details
-from productivity_next.access import staff_only
+from productivity_next.access import READ_TYPES, can_read_lead, readable_leads_sql, staff_only
 
 class Meeting(Document):
 	def before_submit(self):
@@ -238,6 +238,8 @@ def get_events(start, end, filters=None):
 # managers: anyone above them in the Employee "Reports To" tree, at any depth (the same
 # hierarchy User Permissions on Employee follow). Roles in MEETING_SEE_ALL_ROLES and
 # Administrator see every Meeting.
+# Whoever may open a Lead also reads (not edits) the meetings of that Lead, except those
+# ticked "Management Involved". Transcripts (finbyz) follow the Meeting.
 # Wired in hooks.py: permission_query_conditions covers list/report view, search and
 # link fields; has_permission covers opening, editing, printing and the API.
 # User Permissions do not narrow this: Meeting's link fields set ignore_user_permissions.
@@ -303,6 +305,16 @@ def _extra_visibility(doc, user):
 	return False
 
 
+def _lead_visibility_sql(user):
+	leads = readable_leads_sql(user)
+	if not leads:
+		return ""
+	return (
+		" OR (`tabMeeting`.party_type = 'Lead' AND ifnull(`tabMeeting`.management_involved, 0) = 0"
+		f" AND `tabMeeting`.party IN ({leads}))"
+	)
+
+
 def get_permission_query_conditions(user=None):
 	user = user or frappe.session.user
 	if _sees_all_meetings(user):
@@ -322,7 +334,7 @@ def get_permission_query_conditions(user=None):
 			SELECT 1 FROM `tabMeeting Company Representative` rep
 			WHERE rep.parent = `tabMeeting`.name AND rep.parenttype = 'Meeting'
 			  AND ({participant})
-		){_extra_visibility_sql(user)})"""
+		){_lead_visibility_sql(user)}{_extra_visibility_sql(user)})"""
 
 
 def has_permission(doc, ptype=None, user=None, debug=False):
@@ -339,6 +351,12 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 	for rep in doc.get("meeting_company_representative") or []:
 		if rep.get("emp_user_id") in users or rep.get("employee") in employees:
 			return True
+
+	if (
+		ptype in READ_TYPES and doc.get("party_type") == "Lead"
+		and not doc.get("management_involved") and can_read_lead(doc.get("party"), user)
+	):
+		return True
 
 	return _extra_visibility(doc, user)
 

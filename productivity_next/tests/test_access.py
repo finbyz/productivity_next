@@ -105,6 +105,21 @@ class TestEmployeeLogs(TestCase):
 			new.get = {"employee": "EMP-2"}.get
 			self.assertFalse(access.log_has_permission(new))
 
+	def test_calls_follow_the_lead_for_reading_only(self):
+		from unittest.mock import patch
+
+		new = MagicMock(is_new=lambda: True, doctype="Employee Fincall")
+		new.get = {"employee": "EMP-2", "link_to": "Lead", "link_name": "LEAD-1"}.get
+		with session("staff@example.com", "System User", visible={"EMP-1"}):
+			with patch.object(access, "can_read_lead", return_value=True):
+				self.assertTrue(access.log_has_permission(new, "read"))
+				self.assertFalse(access.log_has_permission(new, "write"))
+				new.doctype = "Employee Idle Time"
+				self.assertFalse(access.log_has_permission(new, "read"))
+			new.doctype = "Employee Fincall"
+			with patch.object(access, "can_read_lead", return_value=False):
+				self.assertFalse(access.log_has_permission(new, "read"))
+
 	def test_every_log_is_hooked(self):
 		from productivity_next import hooks
 
