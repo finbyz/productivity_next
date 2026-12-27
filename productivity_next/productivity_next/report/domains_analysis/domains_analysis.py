@@ -6,6 +6,7 @@ from datetime import date
 from collections import defaultdict
 from frappe import _
 from frappe.utils.data import format_duration
+from productivity_next.access import employee_condition
 
 
 def execute(filters=None):
@@ -112,9 +113,8 @@ def get_columns(filters):
 def get_data(filters):
     where = "date BETWEEN %(from_date)s AND %(to_date)s AND domain IS NOT NULL AND domain != ''"
     values = {"from_date": filters.from_date, "to_date": filters.to_date}
-    if filters.employee:
-        where += " AND employee = %(employee)s"
-        values["employee"] = filters.employee
+    if condition := employee_condition("employee", filters.employee, values):
+        where += f" AND {condition}"
 
     if filters.get("group_by_domain"):
         sql = f"""SELECT domain, SUM(duration) AS duration
@@ -140,18 +140,18 @@ def get_data(filters):
 
 
 def get_chart_data(filters):
-    data = frappe.db.sql("""
+    values = {"from_date": filters.from_date, "to_date": filters.to_date}
+    condition = employee_condition("employee", filters.employee, values)
+    condition = f"and {condition}" if condition else ""
+    data = frappe.db.sql(f"""
         SELECT domain, date, count(*) as domain_count
         FROM `tabApplication Usage log`
-		where date between %(from_date)s and %(to_date)s and domain is not null and domain != ''
+		where date between %(from_date)s and %(to_date)s and domain is not null and domain != '' {condition}
         GROUP BY domain
 		ORDER BY domain_count desc
 		Limit 10
         """,
-        {
-            "from_date": filters.from_date,
-            "to_date": filters.to_date,
-        },
+        values,
         as_dict=True,
         )
     labels = [x["domain"] for x in data]

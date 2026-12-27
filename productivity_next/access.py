@@ -170,6 +170,20 @@ def check_employee_access(*targets, enforce=False, guest_ok=False):
 	return False
 
 
+def employee_condition(column, employee, values):
+	"""SQL condition for a report: the asked employee (refused outside the team), else everyone
+	the caller may see. Adds its values to `values`; "" when there is nothing to limit."""
+	if employee:
+		check_employee_access(employee, enforce=True)
+		values["employee"] = employee
+		return f"{column} = %(employee)s"
+	visible = visible_employees()
+	if visible is None:
+		return ""
+	values["visible_employees"] = tuple(sorted(visible)) or ("",)
+	return f"{column} in %(visible_employees)s"
+
+
 import re as _re
 
 _DATE_ARGS = {"start_date", "end_date", "date", "from_date", "to_date"}
