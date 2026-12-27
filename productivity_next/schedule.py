@@ -192,7 +192,8 @@ def create_employee_log(fincall_log):
             print(fincall_log.customer_no)
             # Try to get contact details
 
-            contact_query = f"""
+            phone_values = {"customer_no": fincall_log.customer_no, "suffix": f"%{fincall_log.customer_no}"}
+            contact_query = """
                 SELECT 
                     c.name, 
                     dl.link_doctype, 
@@ -207,9 +208,9 @@ def create_employee_log(fincall_log):
                     ON dl.parent = c.name 
                 WHERE 
                     LENGTH(cp.phone) >= 10 
-                    AND (cp.phone = '{fincall_log.customer_no}' 
-                    OR cp.phone LIKE '%{fincall_log.customer_no}' 
-                    OR '{fincall_log.customer_no}' LIKE CONCAT("%", cp.phone))
+                    AND (cp.phone = %(customer_no)s 
+                    OR cp.phone LIKE %(suffix)s 
+                    OR %(customer_no)s LIKE CONCAT("%%", cp.phone))
                 ORDER BY 
                     CASE dl.link_doctype
                         WHEN 'Employee' THEN 1
@@ -221,14 +222,14 @@ def create_employee_log(fincall_log):
                 LIMIT 1;
             """
 
-            contact_details = frappe.db.sql(contact_query, as_dict=True)
+            contact_details = frappe.db.sql(contact_query, phone_values, as_dict=True)
             if contact_details == []:
-                contact_details = frappe.db.sql(f"""select name as link_name, 'Job Applicant' as link_doctype from `tabJob Applicant`
+                contact_details = frappe.db.sql("""select name as link_name, 'Job Applicant' as link_doctype from `tabJob Applicant`
                                                 WHERE 
                                                     LENGTH(mobile_number) >= 10 
-                                                    AND (mobile_number = '{fincall_log.customer_no}' 
-                                                    OR mobile_number LIKE '%{fincall_log.customer_no}' 
-                                                    OR '{fincall_log.customer_no}' LIKE CONCAT("%", mobile_number))""", as_dict=True)
+                                                    AND (mobile_number = %(customer_no)s 
+                                                    OR mobile_number LIKE %(suffix)s 
+                                                    OR %(customer_no)s LIKE CONCAT("%%", mobile_number))""", phone_values, as_dict=True)
             if contact_details and contact_details[0].get("link_doctype", "") and contact_details[0].get("link_name", ""):
                 contact = contact_details[0]
                 ec_doc.link_to = contact.get("link_doctype", "")
