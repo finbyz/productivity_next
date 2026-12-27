@@ -1051,8 +1051,10 @@ def process_transcript(notification):
     # --- update doc + persist (no commit) ---
     try:
         doc.transcript_id = transcript_id
-        doc.raw_vtt       = vtt_content
-        doc.status        = "Complete" if vtt_content else "Transcript Fetch Failed"
+        # A failed repeat delivery must not wipe a transcript that is already saved
+        if vtt_content or not doc.get("raw_vtt"):
+            doc.raw_vtt = vtt_content
+            doc.status  = "Complete" if vtt_content else "Transcript Fetch Failed"
     except Exception:
         frappe.log_error(
             title=f"[TRANSCRIPT] Doc update failed (meeting_id={meeting_id})",
