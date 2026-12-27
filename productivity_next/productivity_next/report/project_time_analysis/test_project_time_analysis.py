@@ -47,3 +47,28 @@ class TestProjectTimeAnalysisFilters(TestCase):
             self.assertEqual(project_time_analysis._sql_in_list([]), "(NULL)")
 
         self.assertEqual(escaped.call_count, 2)
+
+
+class TestReportScope(TestCase):
+    def scope(self, filters, visible, roles=()):
+        with patch.object(project_time_analysis, "visible_employees", return_value=visible), patch.object(
+            project_time_analysis.frappe, "get_roles", return_value=["Employee", *roles]
+        ), patch.object(project_time_analysis, "check_employee_access") as check:
+            return project_time_analysis._report_scope(filters), check
+
+    def test_staff_get_own_and_team(self):
+        scope, _check = self.scope({}, {"EMP-2", "EMP-1"})
+        self.assertEqual(scope, (["EMP-1", "EMP-2"], False))
+
+    def test_asked_employee_is_checked(self):
+        scope, check = self.scope({"show_employee": 1, "employee": ["EMP-9"]}, {"EMP-1"})
+        check.assert_called_once_with("EMP-9", enforce=True)
+        self.assertEqual(scope, (["EMP-9"], False))
+
+    def test_managers_and_accounts_see_everyone(self):
+        self.assertEqual(self.scope({}, None)[0], (None, True))
+        for role in ("Accounts Manager", "Accounts User"):
+            self.assertEqual(self.scope({}, {"EMP-1"}, [role])[0], (None, True))
+
+    def test_nobody_visible_counts_nobody(self):
+        self.assertEqual(project_time_analysis._employees_to_count({}, []), [""])

@@ -1,3 +1,5 @@
+import sys
+
 import frappe
 from frappe import _
 from datetime import datetime, timedelta
@@ -53,11 +55,43 @@ def _ranked_call_project(customer, projects, on_date=None):
     return projects[0]
 
 
+# May open the report for everyone, besides access.MANAGER_ROLES (Mukesh, 27 Dec 2026)
+ALL_HOURS_ROLES = {"Accounts Manager", "Accounts User"}
+
+
+def _report_scope(filters):
+    """(only, see_all) for the report as a person opens it: own and team hours only, except for
+    managers and Accounts. `only` is the list of employees to count, None for no limit."""
+    visible = visible_employees()
+    if visible is None or ALL_HOURS_ROLES & set(frappe.get_roles()):
+        return None, True
+    asked = filters.get("employee") if filters.get("show_employee") else None
+    if asked:
+        asked = asked if isinstance(asked, list) else [asked]
+        check_employee_access(*asked, enforce=True)
+    return asked or sorted(visible), False
+
+
+def _employees_to_count(filters, only=None):
+    """Employees the queries are limited to; None for everyone."""
+    if only is not None:
+        return only or [""]
+    employee = filters.get("employee")
+    if employee and filters.get("show_employee"):
+        return employee if isinstance(employee, list) else [employee]
+    return None
+
+
 def execute(filters=None):
     filters = _normalise_date_filters(filters)
+    only, see_all = None, False
+    # Frappe's report engine calls this for a person. Other apps import it for whole project
+    # totals (client mails, project tracker) and check the right to the project themselves.
+    if sys._getframe(1).f_globals.get("__name__", "").startswith("frappe."):
+        only, see_all = _report_scope(filters)
     start_time = frappe.utils.now_datetime()
     columns = get_columns(filters)
-    data = get_data(filters)
+    data = get_data(filters, only, see_all)
     end_time = frappe.utils.now_datetime()
     duration = (end_time - start_time).total_seconds()
     
@@ -257,16 +291,16 @@ def get_columns(filters):
     return columns
 
 
-def get_data(filters):
+def get_data(filters, only=None, see_all=False):
     # If deployment rate report is requested
     if filters.get("show_deployment_rate"):
-        return get_deployment_rate_data(filters)
+        return get_deployment_rate_data(filters, only, see_all)
     
     # Build date conditions
     from_date = filters.get("from_date")
     to_date = filters.get("to_date")
     project = filters.get("project")
-    employee = filters.get("employee")
+    emp_list = _employees_to_count(filters, only)
     
     # Prepare internal project condition
     is_internal = 1 if filters.get("is_internal_project") else 0
@@ -342,8 +376,7 @@ def get_data(filters):
     project_list = _sql_in_list(valid_project_names)
     
     # Application intervals query
-    if employee and filters.get("show_employee"):
-        emp_list = employee if isinstance(employee, list) else [employee]
+    if emp_list:
         employee_filter = f"AND a.employee IN ({', '.join(frappe.db.escape(e) for e in emp_list)})"
     else:
         employee_filter = ""
@@ -368,8 +401,7 @@ def get_data(filters):
         f"time in application_intervals {start_time} {end_time} {duration}"
     )
     # Meeting intervals query
-    if employee and filters.get("show_employee"):
-        emp_list = employee if isinstance(employee, list) else [employee]
+    if emp_list:
         employee_filter = f"AND mcr.employee IN ({', '.join(frappe.db.escape(e) for e in emp_list)})"
     else:
         employee_filter = ""
@@ -405,8 +437,7 @@ def get_data(filters):
     customer_list = _sql_in_list(valid_customers)
     
     # Calls intervals query
-    if employee and filters.get("show_employee"):
-        emp_list = employee if isinstance(employee, list) else [employee]
+    if emp_list:
         employee_filter = f"AND employee IN ({', '.join(frappe.db.escape(e) for e in emp_list)})"
     else:
         employee_filter = ""
@@ -473,7 +504,8 @@ def get_data(filters):
         meeting_intervals, 
         calls_intervals,
         calculate_keys,
-        filters
+        filters,
+        only,
     )
     
     # If we don't need to show employee data, aggregate across employees for each project
@@ -543,7 +575,7 @@ def get_data(filters):
     
     return result_data
 
-def get_deployment_rate_data(filters):
+def get_deployment_rate_data(filters, only=None, see_all=False):
     """
     Generate deployment rate report data with additional columns for internal tasks, 
     non-hourly issues, and total utilized hours
@@ -551,9 +583,7 @@ def get_deployment_rate_data(filters):
     from_date = filters.get("from_date")
     to_date = filters.get("to_date")
     employee_condition = ""
-    if filters.get("employee") and filters.get("show_employee"):
-        employee = filters.get("employee")
-        emp_list = employee if isinstance(employee, list) else [employee]
+    if emp_list := _employees_to_count(filters, only):
         employee_condition = f"AND employee IN ({', '.join(frappe.db.escape(e) for e in emp_list)})"
 
     employees = frappe.db.sql(f"""
@@ -590,13 +620,16 @@ def get_deployment_rate_data(filters):
     )
     issue_projects = get_issue_project_flags(issue_hours)
 
+    # Accounts see everyone in the report; every other caller is checked per employee
+    working_hours = get_total_working_hours if see_all else calculate_total_working_hours
+
     # For each employee, calculate their hours
     for emp in employees:
         employee_id = emp.name
         escaped_employee_id = frappe.db.escape(employee_id)
         
         # Calculate available working hours
-        available_hours = calculate_total_working_hours(
+        available_hours = working_hours(
             employee_id, 
             from_date, 
             to_date, 
@@ -980,7 +1013,7 @@ def _join_touching(rows, keys=("employee_id", "project", "date")):
     return joined
 
 
-def calculate_time_aggregates(application_intervals, meeting_intervals, calls_intervals, group_keys, filters):
+def calculate_time_aggregates(application_intervals, meeting_intervals, calls_intervals, group_keys, filters, only=None):
     
     """
     Optimized function that calculates time aggregates without repeated calls to merge_intervals.
@@ -1037,7 +1070,7 @@ def calculate_time_aggregates(application_intervals, meeting_intervals, calls_in
     for user_id, project in issue_hours:
         employee = frappe.db.get_value('Employee', {'user_id': user_id}, ['name', 'employee_name'], as_dict=True)
         
-        if employee:
+        if employee and (only is None or employee.name in only):
             # Create a key for this user and project
             key_parts = []
             for k in group_keys:
