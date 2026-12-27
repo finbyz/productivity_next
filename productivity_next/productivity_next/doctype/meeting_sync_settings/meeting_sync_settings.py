@@ -4,6 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from productivity_next.access import staff_only
 
 
 class MeetingSyncSettings(Document):
@@ -24,6 +25,7 @@ class MeetingSyncSettings(Document):
 	@frappe.whitelist()
 	def activate_on_this_site(self):
 		"""Settings form button for a restored copy: take over the sync on this site."""
+		staff_only()
 		frappe.only_for("System Manager")
 		from productivity_next.meeting_sync.common import PROVIDER_FIELDS
 

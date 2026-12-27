@@ -6,8 +6,9 @@ from frappe import _
 from datetime import datetime, timedelta
 from productivity_next.api import calculate_total_working_hours
 from frappe.utils import get_timespan_date_range
-from productivity_next.access import validate_sql_args
+from productivity_next.access import check_employee_access, validate_sql_args
 from productivity_next.activity_time import activity_breakdown
+from productivity_next.access import staff_only
 
 def execute(filters=None):
     columns = get_columns(filters)
@@ -211,6 +212,7 @@ def format_duration(duration_seconds):
         return "0h 0m"
 @frappe.whitelist()
 def get_employees():
+    staff_only()
     employees = frappe.get_all("Employee", filters={"status": "Active"}, fields=["name", "employee_name"])
     if not employees:
         return []
@@ -219,7 +221,9 @@ def get_employees():
 # User Analysis (User Productivity Stats) Code Starts
 @frappe.whitelist()
 def user_analysis_data(start_date=None, end_date=None):
+    staff_only()
     validate_sql_args(start_date=start_date, end_date=end_date)
+    check_employee_access("*")  # everyone's hours: staff outside that right are only logged
     employees = get_employees()
     if not employees:
         return {}

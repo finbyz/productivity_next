@@ -12,6 +12,7 @@ from productivity_next.productivity_next.report.project_time_analysis.project_ti
 	get_billable_summary,
 	get_total_working_hours,
 )
+from productivity_next.access import staff_only
 
 
 TEAM_CACHE_SECONDS = 3 * 60 * 60
@@ -368,6 +369,7 @@ def get_team_productivity(from_date: str, to_date: str, without_cache=0):
 	billing_seconds, required_seconds and billable_percent are Project Time Analysis' Deployment
 	Rate figures (billable hours, working hours of the whole period, % Billable).
 	"""
+	staff_only()
 	start, end = _date_range(from_date, to_date)
 	if frappe.session.user == "Guest":
 		frappe.throw("Login required", frappe.PermissionError)
@@ -476,6 +478,7 @@ def get_team_current_work():
 	status is no_task (tracking now without a task), working (tracking now on a task), away
 	(tracked earlier today), not_started or on_leave. Cached for a minute.
 	"""
+	staff_only()
 	if frappe.session.user == "Guest":
 		frappe.throw("Login required", frappe.PermissionError)
 	cache = frappe.cache()
@@ -497,6 +500,7 @@ def start_team_task(task):
 	Allowed for tasks pending on or assigned to anyone in the manager's Team Productivity list
 	(their whole Reports-To tree on the Productify Subscription list).
 	"""
+	staff_only()
 	user = frappe.session.user
 	doc = frappe.get_doc("Task", task)
 	assigned = set(json.loads(doc._assign or "[]"))

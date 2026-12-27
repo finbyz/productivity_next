@@ -4,8 +4,9 @@ from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
 from frappe.utils import getdate
 from productivity_next.api import calculate_total_working_hours
-from productivity_next.access import validate_sql_args
+from productivity_next.access import sql_values, validate_sql_args
 from productivity_next.activity_time import activity_breakdown
+from productivity_next.access import check_employee_access, staff_only
 def execute(filters=None):
     columns = get_columns()
     all_data = get_data(filters)
@@ -384,32 +385,36 @@ def monthly_ranges(start_date, end_date):
 # User Analysis (User Productivity Stats) Code Starts
 @frappe.whitelist()
 def user_analysis_data(start_date=None, end_date=None, filters=None):
+    staff_only()
     validate_sql_args(start_date=start_date, end_date=end_date)
-    if filters:
-        validate_sql_args(employee=(frappe.parse_json(filters) if isinstance(filters, str) else filters).get("employee"))
+    filters = (frappe.parse_json(filters) if isinstance(filters, str) else filters) or {}
+    # no employee = everyone's hours: staff outside that right are only logged
+    check_employee_access(filters.get("employee") or "*")
+    validate_sql_args(employee=filters.get("employee"))
+    values = sql_values(filters.get("employee"), start_date, end_date)
     employee_condition = ""
     meeting_employee_condition = ""
     if filters.get("employee"):
-        employee_condition = f"AND employee = '{filters.get('employee')}'"
-        meeting_employee_condition = f"AND mcr.employee = '{filters.get('employee')}'"
+        employee_condition = "AND employee = %(employee)s"
+        meeting_employee_condition = "AND mcr.employee = %(employee)s"
     list_data = []
     meeting_total_data = frappe.db.sql(f"""
         SELECT m.meeting_from as start_time, m.meeting_to as end_time, mcr.employee
         FROM `tabMeeting` as m
         JOIN `tabMeeting Company Representative` as mcr ON m.name = mcr.parent
-        WHERE m.meeting_from >= '{start_date} 00:00:00' and m.meeting_to <= '{end_date} 23:59:59' and m.docstatus = 1 {meeting_employee_condition}
-    """, as_dict=True)
+        WHERE m.meeting_from >= %(start_dt)s and m.meeting_to <= %(end_dt)s and m.docstatus = 1 {meeting_employee_condition}
+    """, values, as_dict=True)
     calls_total_data = frappe.db.sql(f"""
         SELECT call_datetime as start_time, ADDTIME(call_datetime, SEC_TO_TIME(duration)) as end_time, employee
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' and date <= '{end_date}' {employee_condition} and (calltype != 'Missed' and calltype != 'Rejected')
-    """, as_dict=True)
+        WHERE date >= %(start_date)s and date <= %(end_date)s {employee_condition} and (calltype != 'Missed' and calltype != 'Rejected')
+    """, values, as_dict=True)
     application_total_data = frappe.db.sql(f"""
         SELECT from_time AS start_time, to_time AS end_time, employee as employee
         FROM `tabApplication Usage log`
-        WHERE date >= '{start_date}' and date <= '{end_date}' {employee_condition}
+        WHERE date >= %(start_date)s and date <= %(end_date)s {employee_condition}
         ORDER BY employee
-    """, as_dict=True)
+    """, values, as_dict=True)
     list_data.append(meeting_total_data)
     list_data.append(calls_total_data)
     list_data.append(application_total_data) 
@@ -468,14 +473,14 @@ def user_analysis_data(start_date=None, end_date=None, filters=None):
             SELECT DATE(m.meeting_from) AS date, mcr.employee
             FROM `tabMeeting` AS m 
             JOIN `tabMeeting Company Representative` AS mcr ON m.name = mcr.parent 
-            WHERE m.meeting_from >= DATE('{start_date}') AND m.meeting_to <= DATE('{end_date}') AND m.docstatus = 1 and mcr.employee = '{filters.get("employee")}'
+            WHERE m.meeting_from >= DATE(%(start_date)s) AND m.meeting_to <= DATE(%(end_date)s) AND m.docstatus = 1 and mcr.employee = %(employee)s
             UNION
             SELECT DATE(`date`) AS date, employee
             FROM `tabApplication Usage log`
-            WHERE `date` >= DATE('{start_date}') AND `date` <= DATE('{end_date}') {employee_condition}
+            WHERE `date` >= DATE(%(start_date)s) AND `date` <= DATE(%(end_date)s) {employee_condition}
         ) AS combined_data
         GROUP BY employee;
-        """,as_dict=True)
+        """, values,as_dict=True)
     
     total_days = {}
     for i in total_days_employee:
@@ -485,8 +490,8 @@ def user_analysis_data(start_date=None, end_date=None, filters=None):
     idle_time_data = frappe.db.sql(f"""
         SELECT employee, from_time as start_time, to_time as end_time
         FROM `tabEmployee Idle Time`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' {employee_condition}
-    """, as_dict=True)
+        WHERE date >= %(start_date)s AND date <= %(end_date)s {employee_condition}
+    """, values, as_dict=True)
 
     # Combine all non-idle periods (meetings and calls)
     non_idle_periods = calls_total_data + meeting_total_data
@@ -541,9 +546,9 @@ def user_analysis_data(start_date=None, end_date=None, filters=None):
             COUNT(*) AS fincall_count,
             COALESCE(SUM(duration), 0) AS total_duration
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' {employee_condition}
+        WHERE date >= %(start_date)s AND date <= %(end_date)s {employee_condition}
         GROUP BY employee, calltype
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     print("Fincall Data:", fincall_data)  # Add this line for debugging
 
@@ -589,10 +594,10 @@ def user_analysis_data(start_date=None, end_date=None, filters=None):
             COUNT(DISTINCT m.name) AS meeting_count
         FROM `tabMeeting` AS m
         JOIN `tabMeeting Company Representative` AS mcr ON m.name = mcr.parent
-        WHERE m.meeting_from >= '{start_date} 00:00:00' AND m.meeting_to <= '{end_date} 23:59:59' and m.docstatus = 1 {meeting_employee_condition}
+        WHERE m.meeting_from >= %(start_dt)s AND m.meeting_to <= %(end_dt)s and m.docstatus = 1 {meeting_employee_condition}
         GROUP BY mcr.employee
     """
-    meetings_external_employee_raw = frappe.db.sql(sql_query_external, as_dict=True)
+    meetings_external_employee_raw = frappe.db.sql(sql_query_external, values, as_dict=True)
     meetings_external_employee = {}
     for i in meetings_external_employee_raw:
         meetings_external_employee[i['employee']] = { "duration":i['total_meeting_duration'], "count":i['meeting_count']}
@@ -660,6 +665,7 @@ def user_analysis_data(start_date=None, end_date=None, filters=None):
 @frappe.whitelist()
 def get_employees():
     
+    staff_only()
     employees = frappe.db.sql("""
         SELECT DISTINCT
             e.name, e.employee_name

@@ -7,14 +7,17 @@ from datetime import datetime
 from frappe.utils import get_datetime
 from frappe.utils import cint
 from productivity_next.access import validate_sql_args
+from productivity_next.access import staff_only
 
 
 class PhoneReconciliation(Document):
     @frappe.whitelist()
     def get_unreconciled_numbers(self):
+        staff_only()
         self.phone_reconciliation_call = []
 
         condition = ""
+        values = {"employee": self.employee}
         if self.employee:
             # employee = frappe.db.get_value(
             # 	"Employee",
@@ -26,7 +29,7 @@ class PhoneReconciliation(Document):
             # if not employee.custom_company_mobile:
             # 	frappe.throw("Please mention company number in Employee")
 
-            condition += f"AND employee = '{self.employee}'"
+            condition += "AND employee = %(employee)s"
 
         if self.from_date and self.to_date :
             condition += f"AND call_datetime BETWEEN '{get_datetime(self.from_date)}' AND '{get_datetime(self.to_date)}'"
@@ -37,6 +40,7 @@ class PhoneReconciliation(Document):
                 FROM `tabFincall Log`
                 WHERE employee_fincall_generated = 0 and ignore_contact = 0 and contact_created = 0 {condition}
             """,
+            values,
             as_dict=1,
         )
         if call_data:
@@ -62,6 +66,7 @@ class PhoneReconciliation(Document):
             frappe.msgprint("No Unreconciled Numbers Found")
     @frappe.whitelist()
     def allocate_phone_numbers(self):
+        staff_only()
         self.check_permission("write")
         remove_rows = []
         for row in self.phone_reconciliation_call:
@@ -140,6 +145,7 @@ class PhoneReconciliation(Document):
 
 @frappe.whitelist()
 def update_contact(client_email, client_no, update_client, is_primary_phone, is_primary_email, is_primary_mobile_no,party_type, party):
+    staff_only()
     frappe.has_permission("Contact", "write", update_client, throw=True)
     contact_doc = frappe.get_doc("Contact", update_client)
     
@@ -189,6 +195,7 @@ def update_contact(client_email, client_no, update_client, is_primary_phone, is_
 
 @frappe.whitelist()
 def create_contact(is_primary_mobile_no, is_primary_phone, is_primary_email, client_email, client_no, first_name, party_type, party, last_name=None, salutation=None):	
+    staff_only()
     frappe.has_permission("Contact", "create", throw=True)
     contact_doc = frappe.new_doc("Contact")
     contact_doc.salutation = salutation
@@ -218,6 +225,7 @@ def create_contact(is_primary_mobile_no, is_primary_phone, is_primary_email, cli
 
 @frappe.whitelist()
 def ignore_contact(client_no):
+    staff_only()
     frappe.has_permission("Fincall Ignored Contact", "create", throw=True)
     validate_sql_args(client_no=client_no)
     ign_doc = frappe.new_doc("Fincall Ignored Contact")
@@ -227,11 +235,12 @@ def ignore_contact(client_no):
     ign_doc.save()
 
     frappe.db.sql(
-        f"""
+        """
         UPDATE `tabFincall Log`
         SET ignore_contact = 1
-        WHERE customer_no = '{client_no}'
-    """
+        WHERE customer_no = %s
+    """,
+        (client_no,),
     )
 
 # def create_emp_logs(contact, client_no, party_type, party):

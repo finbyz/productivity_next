@@ -13,14 +13,16 @@ from productivity_next.api import calculate_total_working_hours
 from dateutil.parser import parse
 from productivity_next.access import check_employee_access, visible_employees
 from productivity_next.activity_time import activity_breakdown
-from productivity_next.access import validate_sql_args
+from productivity_next.access import sql_values, validate_sql_args
+from productivity_next.access import staff_only
 
 # Sidebar Activity Data code starts
-# The mobile app calls this without its sign-in: drop allow_guest and guest_ok once it is fixed
-@frappe.whitelist(allow_guest=True)
+# Sign-in needed since 27 Dec 2026: the mobile app must send its token on this call too
+@frappe.whitelist()
 def get_activity_chart_data(user = None,start_date=None, end_date=None):
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user, guest_ok=True)
+    check_employee_access(user)
     if user == "Administrator":
         return {}
     # values are passed to the database separately, never pasted into the SQL text
@@ -199,12 +201,14 @@ def get_activity_chart_data(user = None,start_date=None, end_date=None):
 # Work Intensity Code Starts
 @frappe.whitelist()
 def work_intensity(user=None, start_date=None, end_date=None):
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user)
+    values = sql_values(user, start_date, end_date)
     if not user:
         return []
     
-    intensity_data = frappe.db.sql(f"""
+    intensity_data = frappe.db.sql("""
         SELECT 
             HOUR(time) as hour, 
             DAYNAME(time) as day_of_week,
@@ -212,12 +216,12 @@ def work_intensity(user=None, start_date=None, end_date=None):
             SUM(mouse_clicks) as total_mouse_clicks,
             SUM(mouse_scrolls) as total_mouse_scrolls
         FROM `tabWork Intensity`
-        WHERE employee = '{user}'
-            AND time >= '{start_date} 00:00:00'      
-            AND time <= '{end_date} 23:59:59' 
+        WHERE employee = %(user)s
+            AND time >= %(start_dt)s      
+            AND time <= %(end_dt)s 
             AND HOUR(time) BETWEEN 7 AND 23
         GROUP BY hour, day_of_week
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     # Define the expected days list
     days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -250,23 +254,25 @@ def work_intensity(user=None, start_date=None, end_date=None):
 # Overall Performance Code Starts
 @frappe.whitelist()
 def overall_performance(employee=None, start_date=None, end_date=None):
+    staff_only()
     validate_sql_args(employee=employee, start_date=start_date, end_date=end_date)
     check_employee_access(employee)
+    values = sql_values(employee, start_date, end_date)
     if not employee:
         return {
             "labels": [],
             "values": []
         }
-    calls = frappe.db.sql(f"""
+    calls = frappe.db.sql("""
         SELECT name AS parent, 
             call_datetime AS call_start, ADDTIME(call_datetime, SEC_TO_TIME(duration)) AS call_end,
             employee, date,COALESCE(contact, client, customer_no) as caller, calltype
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' and date <= '{end_date}' and employee ='{employee}'
+        WHERE date >= %(start_date)s and date <= %(end_date)s and employee =%(employee)s
         ORDER BY date
-    """, as_dict=True)
+    """, values, as_dict=True)
 
-    meetings = frappe.db.sql(f"""
+    meetings = frappe.db.sql("""
          SELECT m.name AS parent, 
             m.meeting_from AS meeting_start, m.meeting_to AS meeting_end, m.party as client, m.internal_meeting AS internal,DATE(m.meeting_from) as date,
             mcr.employee, mcr.employee_name, m.organization as organization, m.party_type as party_type, m.meeting_arranged_by as meeting_arranged_by,
@@ -274,28 +280,28 @@ def overall_performance(employee=None, start_date=None, end_date=None):
         FROM `tabMeeting` AS m
         JOIN `tabMeeting Company Representative` AS mcr ON mcr.parent = m.name
         LEFT JOIN `tabTask` AS task ON task.name = m.task
-        WHERE m.meeting_from >= '{start_date} 00:00:00' and m.meeting_to <= '{end_date} 23:59:59' and m.docstatus = 1 and mcr.employee = '{employee}'
+        WHERE m.meeting_from >= %(start_dt)s and m.meeting_to <= %(end_dt)s and m.docstatus = 1 and mcr.employee = %(employee)s
         ORDER BY date(m.meeting_from)
-    """, as_dict=True)
+    """, values, as_dict=True)
 
-    idle = frappe.db.sql(f"""
+    idle = frappe.db.sql("""
         SELECT name AS parent, 
             from_time AS idle_start, to_time AS idle_end,
             employee, date(from_time) as date
         FROM `tabEmployee Idle Time`
-        WHERE date >= '{start_date}' and date <= '{end_date}' and employee = '{employee}'
+        WHERE date >= %(start_date)s and date <= %(end_date)s and employee = %(employee)s
         ORDER BY DATE(from_time)
-    """, as_dict=True)
+    """, values, as_dict=True)
 
-    applications = frappe.db.sql(f"""
+    applications = frappe.db.sql("""
         SELECT dwsp.name AS parent, 
             a.from_time AS application_start, a.to_time AS application_end,
             dwsp.employee, dwsp.date
         FROM `tabProductify Work Summary` AS dwsp
         JOIN `tabProductify Work Summary Application` AS a ON a.parent = dwsp.name
-        WHERE dwsp.date between '{start_date}' and '{end_date}' and dwsp.employee = '{employee}'
+        WHERE dwsp.date between %(start_date)s and %(end_date)s and dwsp.employee = %(employee)s
         ORDER BY dwsp.date
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     company_participants, customer_participants = _get_meeting_participants(meetings)
 
@@ -369,6 +375,7 @@ def overall_performance(employee=None, start_date=None, end_date=None):
 
 @frappe.whitelist()
 def overall_performance_timely(employee=None, date=None, hour=None):
+    staff_only()
     validate_sql_args(employee=employee, date=date, hour=hour)
     check_employee_access(employee)
     if not employee:
@@ -379,12 +386,13 @@ def overall_performance_timely(employee=None, date=None, hour=None):
     
     # Convert hour to integer
     hour = int(hour)
+    values = {"employee": employee, "date": str(date), "hour": hour}
 
     # Calculate the start and end of the specified hour
     hour_start = f"{hour:02d}:00:00"
     hour_end = f"{(hour + 1) % 24:02d}:00:00"
 
-    applications = frappe.db.sql(f"""
+    applications = frappe.db.sql("""
     SELECT 
         application_name AS name, 
         from_time AS application_start, 
@@ -397,41 +405,41 @@ def overall_performance_timely(employee=None, date=None, hour=None):
         task,
         process_name
     FROM `tabApplication Usage log`
-    WHERE date = '{date}' 
-      AND employee = '{employee}' 
+    WHERE date = %(date)s 
+      AND employee = %(employee)s 
       AND application_name != '' 
       AND application_name IS NOT NULL 
       AND (
-          (HOUR(from_time) = {hour}) OR
-          (HOUR(from_time) < {hour} AND HOUR(to_time) >= {hour})
+          (HOUR(from_time) = %(hour)s) OR
+          (HOUR(from_time) < %(hour)s AND HOUR(to_time) >= %(hour)s)
       )
-    """, as_dict=True)
+    """, values, as_dict=True)
 
-    idle = frappe.db.sql(f"""
+    idle = frappe.db.sql("""
         SELECT from_time AS idle_start, to_time AS idle_end, date
         FROM `tabEmployee Idle Time`
-        WHERE date = '{date}' AND employee = '{employee}' 
+        WHERE date = %(date)s AND employee = %(employee)s 
         AND (
-            (HOUR(from_time) = {hour}) OR
-            (HOUR(from_time) < {hour} AND HOUR(to_time) >= {hour})
+            (HOUR(from_time) = %(hour)s) OR
+            (HOUR(from_time) < %(hour)s AND HOUR(to_time) >= %(hour)s)
         )
-    """, as_dict=True)
+    """, values, as_dict=True)
 
-    calls = frappe.db.sql(f"""
+    calls = frappe.db.sql("""
         SELECT name AS parent, 
             call_datetime AS call_start, ADDTIME(call_datetime, SEC_TO_TIME(duration)) AS call_end,
             employee, date, COALESCE(contact, client, customer_no) as caller, calltype, link_to as link_to, link_name as link_name
         FROM `tabEmployee Fincall`
-        WHERE date = '{date}' AND employee ='{employee}' 
+        WHERE date = %(date)s AND employee =%(employee)s 
         AND (
-            (HOUR(call_datetime) = {hour}) OR
-            (HOUR(call_datetime) < {hour} AND HOUR(ADDTIME(call_datetime, SEC_TO_TIME(duration))) >= {hour})
+            (HOUR(call_datetime) = %(hour)s) OR
+            (HOUR(call_datetime) < %(hour)s AND HOUR(ADDTIME(call_datetime, SEC_TO_TIME(duration))) >= %(hour)s)
         )
         ORDER BY date
-    """, as_dict=True)
+    """, values, as_dict=True)
 
 
-    meetings = frappe.db.sql(f"""
+    meetings = frappe.db.sql("""
         SELECT m.name AS parent, 
             m.meeting_from AS meeting_start, m.meeting_to AS meeting_end, m.party as client, m.internal_meeting AS internal,
             DATE(m.meeting_from) as date, mcr.employee, mcr.employee_name, m.organization as organization, m.discussion as description,
@@ -440,13 +448,13 @@ def overall_performance_timely(employee=None, date=None, hour=None):
         FROM `tabMeeting` AS m
         JOIN `tabMeeting Company Representative` AS mcr ON mcr.parent = m.name
         LEFT JOIN `tabTask` AS task ON task.name = m.task
-        WHERE DATE(m.meeting_from) = '{date}' AND mcr.employee = '{employee}' AND m.docstatus = 1
+        WHERE DATE(m.meeting_from) = %(date)s AND mcr.employee = %(employee)s AND m.docstatus = 1
         AND (
-            (HOUR(m.meeting_from) = {hour}) OR
-            (HOUR(m.meeting_from) < {hour} AND HOUR(m.meeting_to) >= {hour})
+            (HOUR(m.meeting_from) = %(hour)s) OR
+            (HOUR(m.meeting_from) < %(hour)s AND HOUR(m.meeting_to) >= %(hour)s)
         )
         ORDER BY m.meeting_from
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     company_participants, customer_participants = _get_meeting_participants(meetings)
 
@@ -591,24 +599,26 @@ def _get_meeting_participants(meetings):
 # Applications Used Code Starts
 @frappe.whitelist()
 def application_usage_time(user=None, start_date=None, end_date=None):
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user)
+    values = sql_values(user, start_date, end_date)
     if not user or user is None:
         return {
             "labels": [],
             "values": []
         }
     
-    application_name = frappe.db.sql(f"""
+    application_name = frappe.db.sql("""
         SELECT 
             LEFT(application_name, 25) AS application_name, 
             SUM(duration) AS total_duration
         FROM `tabApplication Usage log`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' AND employee = '{user}'
+        WHERE date >= %(start_date)s AND date <= %(end_date)s AND employee = %(user)s
         GROUP BY LEFT(application_name, 25)
         ORDER BY total_duration DESC
         LIMIT 10
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     data = []
     for app in application_name:
@@ -632,21 +642,23 @@ def application_usage_time(user=None, start_date=None, end_date=None):
 # Web Browsing Time code starts
 @frappe.whitelist()
 def web_browsing_time(user = None,start_date=None,end_date=None):
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user)
+    values = sql_values(user, start_date, end_date)
     if not user or user == None:
         return {
             "labels": [],
             "values": []
         }
-    domain_data = frappe.db.sql(f"""
+    domain_data = frappe.db.sql("""
         SELECT domain, round(SUM(duration)/3600,2) as total_duration
         FROM `tabApplication Usage log`
-        Where date >= '{start_date}' and date <= '{end_date}' and employee = '{user}' and domain != '' and domain is not null
+        Where date >= %(start_date)s and date <= %(end_date)s and employee = %(user)s and domain != '' and domain is not null
         GROUP BY domain
         ORDER BY total_duration DESC
         LIMIT 10
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     data = []
 
@@ -663,15 +675,17 @@ def web_browsing_time(user = None,start_date=None,end_date=None):
 # Top Phone Calls Code Starts
 @frappe.whitelist()
 def top_phone_calls(user=None, start_date=None, end_date=None):
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user)
+    values = sql_values(user, start_date, end_date)
     if not user:
         return {
             "caller_details": [],
             "company_details": []
         }
 
-    caller_name = frappe.db.sql(f"""
+    caller_name = frappe.db.sql("""
     SELECT 
     CASE 
         WHEN link_name IS NOT NULL AND link_name != '' THEN link_name
@@ -685,13 +699,13 @@ def top_phone_calls(user=None, start_date=None, end_date=None):
     ROUND(SUM(ef.duration)/60, 2) AS total_duration,
     COUNT(*) AS call_count
     FROM `tabEmployee Fincall` ef
-    WHERE ef.date >= '{start_date}' 
-        AND ef.date <= '{end_date}'
-        AND ef.employee = '{user}' 
+    WHERE ef.date >= %(start_date)s 
+        AND ef.date <= %(end_date)s
+        AND ef.employee = %(user)s 
     GROUP BY COALESCE(ef.contact, ef.client, ef.customer_no), ef.link_name
     HAVING SUM(ef.duration) > 60
     ORDER BY total_duration DESC
-""", as_dict=True)
+""", values, as_dict=True)
 
     caller_details = []
     company_details = []
@@ -752,28 +766,30 @@ def top_phone_calls(user=None, start_date=None, end_date=None):
 # Type Of Calls Code Starts
 @frappe.whitelist()
 def type_of_calls(user = None,start_date=None,end_date=None):
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user)
+    values = sql_values(user, start_date, end_date)
     if not user or user == None:
         return {
             "labels": [],
             "values": []
         }
-    internal_fincall_data = frappe.db.sql(f"""
+    internal_fincall_data = frappe.db.sql("""
         SELECT 
             COUNT(*) AS fincall_count,
             round(SUM(duration)/60,2) as total_duration
         FROM `tabEmployee Fincall`
-        Where date >= '{start_date}' and date <= '{end_date}' and employee = '{user}' and link_to IN ('Company', 'Employee')
-    """, as_dict=True)
+        Where date >= %(start_date)s and date <= %(end_date)s and employee = %(user)s and link_to IN ('Company', 'Employee')
+    """, values, as_dict=True)
 
-    external_fincall_data = frappe.db.sql(f"""
+    external_fincall_data = frappe.db.sql("""
         SELECT 
             COUNT(*) AS fincall_count,
             round(SUM(duration)/60,2) as total_duration
         FROM `tabEmployee Fincall`
-        Where date >= '{start_date}' and date <= '{end_date}' and employee = '{user}' and (link_to NOT IN ('Company', 'Employee') or link_to is null)
-    """, as_dict=True)
+        Where date >= %(start_date)s and date <= %(end_date)s and employee = %(user)s and (link_to NOT IN ('Company', 'Employee') or link_to is null)
+    """, values, as_dict=True)
     data = []
     data.append({
         "name": "Internal",
@@ -789,9 +805,11 @@ def type_of_calls(user = None,start_date=None,end_date=None):
 # URL DATA AND SIDEBAR DATA CODE STARTS
 @frappe.whitelist()
 def fetch_url_data(user=None,start_date=None, end_date=None):
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user)
-    version_conditions_str = version_conditions(user,start_date,end_date)
+    values = sql_values(user, start_date, end_date)
+    version_conditions_str = version_conditions(user, values)
     ignore_doctype = ['File',"Communication","Fincall Log","Custom Field","DocType","Web Page","Attendance"]
     ignore_doctype_str = ','.join(f"'{doc}'" for doc in ignore_doctype)
     if ignore_doctype_str:
@@ -799,15 +817,15 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
     else:
         ignore_condition = ""
 
-    fincall_data = frappe.db.sql(f"""
+    fincall_data = frappe.db.sql("""
         SELECT 
             calltype,
             COUNT(*) AS fincall_count,
             COALESCE(SUM(duration), 0) AS total_duration
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}' and (link_to NOT IN ('Company', 'Employee') or link_to is null)
+        WHERE date >= %(start_date)s AND date <= %(end_date)s and employee = %(user)s and (link_to NOT IN ('Company', 'Employee') or link_to is null)
         GROUP BY calltype
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     # Initialize counts and total durations
     incoming_fincall_count = outgoing_fincall_count = missed_fincall_count = rejected_fincall_count = 0
@@ -830,15 +848,15 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
         elif calltype == 'Rejected':
             rejected_fincall_count = count
 
-    internal_fincall_data = frappe.db.sql(f"""
+    internal_fincall_data = frappe.db.sql("""
         SELECT 
             calltype,
             COUNT(*) AS fincall_count,
             COALESCE(SUM(duration), 0) AS total_duration
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}' and link_to IN ('Company', 'Employee')
+        WHERE date >= %(start_date)s AND date <= %(end_date)s and employee = %(user)s and link_to IN ('Company', 'Employee')
         GROUP BY calltype
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     # Initialize counts and total durations
     internal_incoming_fincall_count = internal_outgoing_fincall_count = 0
@@ -862,24 +880,24 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
         elif calltype == 'Rejected':
             internal_rejected_fincall_count = count                             
 
-    application_usage_days = frappe.db.sql(f"""
+    application_usage_days = frappe.db.sql("""
         SELECT DISTINCT DATE(`date`) AS date 
         FROM `tabApplication Usage log`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}';
-    """, as_dict=True, pluck='date')
+        WHERE date >= %(start_date)s AND date <= %(end_date)s and employee = %(user)s;
+    """, values, as_dict=True, pluck='date')
 
     # Fetch meeting usage days
-    meeting_usage_days = frappe.db.sql(f"""
+    meeting_usage_days = frappe.db.sql("""
         SELECT DISTINCT DATE(m.meeting_from) AS date 
         FROM `tabMeeting` AS m 
         JOIN `tabMeeting Company Representative` AS mcr 
         ON m.name = mcr.parent 
-        WHERE m.meeting_from >= '{start_date} 00:00:00' AND m.meeting_to <= '{end_date} 23:59:59' AND m.docstatus = 1 AND mcr.employee = '{user}'
-    """, as_dict=True, pluck='date')
+        WHERE m.meeting_from >= %(start_dt)s AND m.meeting_to <= %(end_dt)s AND m.docstatus = 1 AND mcr.employee = %(user)s
+    """, values, as_dict=True, pluck='date')
 
     total_days = len(set(application_usage_days + meeting_usage_days)) or 1
 
-    meetings_external_employee = frappe.db.sql(f"""
+    meetings_external_employee = frappe.db.sql("""
     SELECT 
         SUM(CASE 
                 WHEN TIME_TO_SEC(TIMEDIFF(m.meeting_to, m.meeting_from)) > 0 THEN TIME_TO_SEC(TIMEDIFF(m.meeting_to, m.meeting_from))
@@ -887,12 +905,12 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
             END) AS total_meeting_duration,
         COUNT(DISTINCT m.name) as meeting_count
     FROM `tabMeeting` as m
-    JOIN `tabMeeting Company Representative` as mcr ON m.name = mcr.parent WHERE m.meeting_from >= '{start_date} 00:00:00' 
-    AND m.meeting_to <= '{end_date} 23:59:59' AND m.docstatus = 1 AND mcr.employee = '{user}' and m.internal_meeting = 0
+    JOIN `tabMeeting Company Representative` as mcr ON m.name = mcr.parent WHERE m.meeting_from >= %(start_dt)s 
+    AND m.meeting_to <= %(end_dt)s AND m.docstatus = 1 AND mcr.employee = %(user)s and m.internal_meeting = 0
     GROUP BY mcr.employee
-    """, as_dict=True)
+    """, values, as_dict=True)
 
-    meetings_internal_employee = frappe.db.sql(f"""
+    meetings_internal_employee = frappe.db.sql("""
     SELECT 
         SUM(CASE 
                 WHEN TIME_TO_SEC(TIMEDIFF(m.meeting_to, m.meeting_from)) > 0 THEN TIME_TO_SEC(TIMEDIFF(m.meeting_to, m.meeting_from))
@@ -901,9 +919,9 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
         COUNT(DISTINCT m.name) as meeting_count
     FROM `tabMeeting` as m
     JOIN `tabMeeting Company Representative` as mcr ON m.name = mcr.parent 
-    WHERE m.meeting_from >= '{start_date} 00:00:00' AND m.meeting_to <= '{end_date} 23:59:59' AND m.docstatus = 1 AND mcr.employee = '{user}' and m.internal_meeting = 1
+    WHERE m.meeting_from >= %(start_dt)s AND m.meeting_to <= %(end_dt)s AND m.docstatus = 1 AND mcr.employee = %(user)s and m.internal_meeting = 1
     GROUP BY mcr.employee
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     # Documents Accessed
     total_unique_doc = frappe.db.sql(f"""
@@ -911,23 +929,23 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
     FROM `tabVersion`
     {version_conditions_str}
     {ignore_condition}
-    """, as_dict=True)
+    """, values, as_dict=True)
 
     # Application Usage Log Count, Top 10 Doc's Used Cards
     total_counts = frappe.db.sql(f"""
         SELECT
-            (SELECT COUNT(DISTINCT application_name) FROM `tabApplication Usage log` WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}')  AS application_usage,
+            (SELECT COUNT(DISTINCT application_name) FROM `tabApplication Usage log` WHERE date >= %(start_date)s AND date <= %(end_date)s and employee = %(user)s)  AS application_usage,
             (SELECT COUNT(*) FROM `tabVersion` {version_conditions_str} {ignore_condition})  AS version_count
-        """, as_dict=1)[0]
+        """, values, as_dict=1)[0]
 
-    domain_data = frappe.db.sql(f"""
+    domain_data = frappe.db.sql("""
         SELECT domain, SUM(duration) as total_duration, application_name,count(domain) as count
         FROM `tabApplication Usage log`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}' and domain != '' and domain is not null
+        WHERE date >= %(start_date)s AND date <= %(end_date)s and employee = %(user)s and domain != '' and domain is not null
         GROUP BY domain
         ORDER BY total_duration DESC
         LIMIT 10
-        """,as_dict=True)
+        """, values,as_dict=True)
     process_id_names = {"chrome.exe":"Google Chrome","firefox.exe":"Mozilla Firefox","msedge.exe":"Microsoft Edge","opera.exe":"Opera","iexplore.exe":"Internet Explorer","brave.exe":"Brave","safari.exe":"Safari","vivaldi.exe":"Vivaldi","chromium.exe":"Chromium","microsoftedge.exe":"Microsoft Edge"}
     result_list = []
     for i in domain_data:
@@ -996,15 +1014,17 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
 
 @frappe.whitelist()
 def get_url_brief_data(url_data,user,start_date=None, end_date=None):
+    staff_only()
     validate_sql_args(url_data=url_data, user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user, enforce=True)
-    data_query = frappe.db.sql(f"""
+    values = {**sql_values(user, start_date, end_date), "url_data": url_data}
+    data_query = frappe.db.sql("""
         SELECT url, SUM(duration) AS duration, COUNT(url) as count, application_title
         FROM `tabApplication Usage log` 
-        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}' and domain = '{url_data}'
+        WHERE date >= %(start_date)s AND date <= %(end_date)s and employee = %(user)s and domain = %(url_data)s
         GROUP BY url
         ORDER BY SUM(duration) DESC
-        """, as_dict=True)
+        """, values, as_dict=True)
     return {
         "data":data_query
     }
@@ -1015,14 +1035,16 @@ def get_url_brief_data(url_data,user,start_date=None, end_date=None):
 @frappe.whitelist()
 def hourly_calls_analysis(user, start_date=None, end_date=None):
     # SQL query to group by contact, client, or customer_no
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user)
-    data = frappe.db.sql(f"""
+    values = sql_values(user, start_date, end_date)
+    data = frappe.db.sql("""
         select sum(duration) as total_count, calltype, hour(call_datetime) as hour
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' and employee = '{user}' and (calltype = 'Incoming' or calltype = 'Outgoing')
+        WHERE date >= %(start_date)s AND date <= %(end_date)s and employee = %(user)s and (calltype = 'Incoming' or calltype = 'Outgoing')
         group by HOUR(call_datetime), calltype
-        """, as_dict=1)
+        """, values, as_dict=1)
     
     aggregated_data = defaultdict(lambda: {'incoming_count': 0, 'outgoing_count': 0})
     
@@ -1060,6 +1082,7 @@ def hourly_calls_analysis(user, start_date=None, end_date=None):
 # Top 7 Document Analysis(Changes Per Doctype) code Starts
 @frappe.whitelist()
 def top_document_analysis(user, start_date=None, end_date=None):
+    staff_only()
     check_employee_access(user, enforce=True)
     now = frappe.utils.now_datetime()
     if start_date is None:
@@ -1072,7 +1095,8 @@ def top_document_analysis(user, start_date=None, end_date=None):
     else:
         end_date = datetime.strptime(end_date, '%Y-%m-%d').strftime('%Y-%m-%d') 
     
-    version_conditions_str = version_conditions(user, start_date, end_date)
+    values = sql_values(user, start_date, end_date)
+    version_conditions_str = version_conditions(user, values)
     ignore_doctype = ['File', "Communication", "Fincall Log", "Custom Field", "DocType", "Web Page", "Attendance"]
 
     ignore_doctype_str = ','.join(f"'{doc}'" for doc in ignore_doctype)
@@ -1086,7 +1110,7 @@ def top_document_analysis(user, start_date=None, end_date=None):
         GROUP BY ref_doctype
         ORDER BY activity_count DESC 
         LIMIT 7
-    """, as_dict=1)
+    """, values, as_dict=1)
     
     chart_data = []
     for i in data:
@@ -1098,6 +1122,7 @@ def top_document_analysis(user, start_date=None, end_date=None):
 # User Activity Images Code Starts
 @frappe.whitelist()
 def user_activity_images(user, start_date=None, end_date=None, offset=0):
+    staff_only()
     check_employee_access(user)
     data = frappe.get_all("Screen Screenshot Log", filters={"employee": user,"time": ["BETWEEN", [parse(start_date, dayfirst=True), parse(end_date, dayfirst=True)]]}, order_by="time desc", group_by="time", fields=["screenshot", "time","active_app"])
     for i in data:
@@ -1106,14 +1131,15 @@ def user_activity_images(user, start_date=None, end_date=None, offset=0):
 # User Activity Images Code Ends
 
 # Conditions to be applied to get data from versions table code starts 
-@frappe.whitelist() 
-def version_conditions(user,start_date=None, end_date=None):
+# Not whitelisted: only used by the two methods above (no client called it)
+def version_conditions(user, values):
+    """SQL condition on `tabVersion`; its values are added to the query's values."""
     check_employee_access(user, enforce=True)
     if user != "Administrator":
-        email = frappe.db.get_value("Employee", user, "company_email")
-        condition = f"WHERE modified_by = '{email}' and creation >= '{start_date} 00:00:00' AND creation <= '{end_date} 23:59:59'"
+        values["version_email"] = frappe.db.get_value("Employee", user, "company_email")
+        condition = "WHERE modified_by = %(version_email)s and creation >= %(start_dt)s AND creation <= %(end_dt)s"
     else:
-        condition = f"WHERE creation >= '{start_date} 00:00:00' AND creation <= '{end_date} 23:59:59'"
+        condition = "WHERE creation >= %(start_dt)s AND creation <= %(end_dt)s"
 
     return condition
 # Conditions to be applied to get data from versions table code ends
@@ -1122,6 +1148,7 @@ def version_conditions(user,start_date=None, end_date=None):
 @frappe.whitelist()
 def get_project_enabled():
     # Load the document while ignoring permissions
+    staff_only()
     doc = frappe.get_doc('Productify Subscription', None, ignore_permissions=True)
     project_value = doc.project
     return project_value
@@ -1252,5 +1279,6 @@ def get_location_logs(user, start_date, end_date):
     return events
 @frappe.whitelist()
 def get_sales_person():
+    staff_only()
     sales_person = frappe.db.get_single_value('Productify Subscription', 'sales_person')
     return sales_person

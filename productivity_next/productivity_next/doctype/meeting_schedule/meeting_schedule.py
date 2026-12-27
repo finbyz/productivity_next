@@ -25,11 +25,13 @@ from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import get_datetime
 from frappe.utils.user import get_user_fullname
+from productivity_next.access import staff_only
 
 
 class MeetingSchedule(Document):
 	@frappe.whitelist()
 	def send_invitation(self):	
+		staff_only()
 		self.check_permission("write")
 		if not self.email_id:
 			msgprint(_("Please enter email id"))
@@ -127,6 +129,7 @@ class MeetingSchedule(Document):
 
 @frappe.whitelist()
 def make_meeting(source_name, target_doc=None):	
+	staff_only()
 	frappe.has_permission("Meeting Schedule", "read", source_name, throw=True)
 	frappe.has_permission("Meeting", "create", throw=True)
 	doclist = get_mapped_doc("Meeting Schedule", source_name, {
@@ -154,6 +157,7 @@ def get_events(start, end, filters=None):
 	:param end: End date-time.
 	:param filters: Filters (JSON).
 	"""
+	staff_only()
 	filters = json.loads(filters)
 	from frappe.desk.calendar import get_event_conditions
 	conditions = get_event_conditions("Meeting Schedule", filters)
@@ -185,6 +189,7 @@ def get_events(start, end, filters=None):
 def get_party_details(party=None, party_type="Customer", ignore_permissions=True):
 
 	# Anyone who may pick this party in a form (select) may fetch its contact details
+	staff_only()
 	if party and frappe.db.exists(party_type, party) and not (
 		frappe.has_permission(party_type, "select", party) or frappe.has_permission(party_type, "read", party)
 	):
@@ -294,6 +299,7 @@ def set_other_values(out, party, party_type):
 
 @frappe.whitelist()
 def get_address_display(address_dict: dict | str | None) -> str | None:
+	staff_only()
 	return render_address(address_dict, False)
 
 

@@ -37,7 +37,8 @@ from werkzeug import Response
 
 from productivity_next.utils.auth import get_bearer_token, update_expiry_time
 from productivity_next.access import check_employee_access, visible_employees
-from productivity_next.access import validate_sql_args
+from productivity_next.access import is_staff, note_refusal, sql_values, validate_sql_args
+from productivity_next.access import staff_only
 
 
 PROJECT_TIME_ANALYSIS_REPORT = "Project Time Analysis"
@@ -171,6 +172,7 @@ def _filter_project_time_analysis_for_employee(result, employee):
 @frappe.whitelist(methods=["GET"])
 def get_project_time_analysis(from_date=None, to_date=None, employee=None, without_cache=0):
     """Return one accessible employee's project hours; without_cache=1 refreshes them."""
+    staff_only()
     check_employee_access(employee)
     if not from_date or not to_date:
         frappe.throw(_("From Date and To Date are required."), frappe.ValidationError)
@@ -196,6 +198,7 @@ def get_project_time_analysis(from_date=None, to_date=None, employee=None, witho
 @frappe.whitelist(methods=["GET"])
 def get_billable_summary(from_date=None, to_date=None, employee=None):
     """One accessible employee's Billable % as in Project Time Analysis (Deployment Rate)."""
+    staff_only()
     if not from_date or not to_date:
         frappe.throw(_("From Date and To Date are required."), frappe.ValidationError)
     start, end = _parse_productivity_date(from_date), _parse_productivity_date(to_date)
@@ -212,10 +215,17 @@ def get_billable_summary(from_date=None, to_date=None, employee=None):
 
 
 
+def _refuse_client_login(user):
+    """Productify is for staff: a client (Website User) gets no app token here."""
+    if not is_staff(user):
+        frappe.throw(_("You are not permitted to use Productify."), frappe.PermissionError)
+
+
 @frappe.whitelist(allow_guest=True)
 def login(username, password, purpose):
     login_manager = LoginManager()
     login_manager.authenticate(username, password)
+    _refuse_client_login(login_manager.user)
     frappe.session.user = username
 
     token = get_bearer_token(username, expires_in_days=7, purpose=purpose)
@@ -241,6 +251,7 @@ def login(username, password, purpose):
 def login_with_challenge(username, password, purpose):
     login_manager = LoginManager()
     login_manager.authenticate(username, password)
+    _refuse_client_login(login_manager.user)
     frappe.session.user = username
 
     token = get_bearer_token(username, expires_in_days=7, purpose=purpose)
@@ -265,14 +276,16 @@ def login_with_challenge(username, password, purpose):
 
 @frappe.whitelist(methods=["GET"])
 def get_token():
+    staff_only()
     productify_subscription = frappe.get_doc(
         "Productify Subscription"
     )
     challenge = productify_subscription.get("token","")
     return challenge
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist()
 def update_token(refresh_token, purpose):
+    staff_only()
     access_token = update_expiry_time(
         frappe.session.user, refresh_token, expires_in_days=7, purpose=purpose
     )
@@ -299,7 +312,8 @@ def update_token(refresh_token, purpose):
 def set_application_checkin_checkout(
     employee, status, time, system_genereted=0, user=None
 ):
-    check_employee_access(employee)
+    staff_only()
+    check_employee_access(employee or "?", enforce=True)
     last_status = None
     all_logs = frappe.db.get_list(
         "Application Checkin Checkout",
@@ -328,7 +342,8 @@ def set_application_checkin_checkout(
 def set_application_idletime_checkin_checkout(
     employee, status, time, system_genereted=0, user=None
 ):
-    check_employee_access(employee)
+    staff_only()
+    check_employee_access(employee or "?", enforce=True)
     last_status = None
     all_logs = frappe.db.get_list(
         "Idle Time Log",
@@ -392,6 +407,7 @@ def get_usage_time(employee):
     #     doc.save(ignore_permissions=True)
     #     doc.db_set("owner",user_id)
 
+    staff_only()
     check_employee_access(employee, enforce=True)
     all_logs = frappe.db.get_all(
         "Application Checkin Checkout",
@@ -417,7 +433,11 @@ def get_usage_time(employee):
 
 @frappe.whitelist()
 def update_user_auth_token(employee, purpose, date):
-    check_employee_access(employee)
+    staff_only()
+    # A login token is given only for the caller's own Employee, or to a System Manager
+    own = frappe.db.get_value("Employee", {"user_id": frappe.session.user}, "name")
+    if not isinstance(employee, str) or (employee != own and "System Manager" not in frappe.get_roles()):
+        note_refusal("login token for another employee", employee, enforce=True)
     if data := frappe.get_list(
         "Employee",
         filters={"name": employee},
@@ -440,9 +460,11 @@ def update_user_auth_token(employee, purpose, date):
 
 @frappe.whitelist()
 def set_user_idel_time(*args, **kwargs):
+    staff_only()
     employee = kwargs.get("employee")
     from_time = kwargs.get("from_time")
     to_time = kwargs.get("to_time")
+    check_employee_access(employee or "?", enforce=True)
 
     doc = frappe.new_doc("Employee Idle Time")
     doc.employee = employee
@@ -456,6 +478,7 @@ def set_user_idel_time(*args, **kwargs):
 
 @frappe.whitelist()
 def get_user_idel_time(employee=None):
+    staff_only()
     check_employee_access(employee, enforce=True)
     if not employee:
         return 0
@@ -477,6 +500,7 @@ def get_user_idel_time(employee=None):
 
 @frappe.whitelist(methods=["GET", "POST"])
 def get_employee_time(employee=None):
+    staff_only()
     check_employee_access(employee, enforce=True)
     if not employee:
         return 0
@@ -512,6 +536,8 @@ def get_employee_time(employee=None):
 
 @frappe.whitelist()
 def get_user_last_check_in_and_out(emp_id):
+    staff_only()
+    check_employee_access(emp_id or "?", enforce=True)
     try:
         emp_data = frappe.db.get_all(
             "Application Checkin Checkout",
@@ -546,6 +572,7 @@ def get_user_last_check_in_and_out(emp_id):
 
 @frappe.whitelist(allow_guest=False)
 def user_error_log(employee, error_message):
+    staff_only()
     check_employee_access(employee)
     try:
         doc = frappe.new_doc("User Error Log")
@@ -561,6 +588,7 @@ def user_error_log(employee, error_message):
 
 @frappe.whitelist()
 def get_app_usage_time(employee):
+    staff_only()
     check_employee_access(employee, enforce=True)
     if not employee:
         return 0
@@ -598,6 +626,7 @@ def add_meeting(
     longitude=None,
     subject=None
 ):
+    staff_only()
     meeting_company_representative = json.loads(meeting_company_representative)
     
     if meeting_party_representative:
@@ -650,6 +679,7 @@ def add_meeting(
 
 @frappe.whitelist()
 def make_meetings(source_name, doctype, ref_doctype, target_doc=None):
+    staff_only()
     def set_missing_values(source, target):
         target.party_type = doctype
         now = now_datetime()
@@ -704,6 +734,7 @@ def organization_signup(
     """
     API_PATH: /api/method/productivity_next.api.organization_signup
     """
+    staff_only()
     frappe.only_for("System Manager")
 
     url = "https://productivity.finbyz.tech/api/method/productivity_backend.api.organization_signup"
@@ -761,6 +792,7 @@ def organization_signup(
 
 @frappe.whitelist(allow_guest=False, methods=["POST"])
 def send_user_list(user_list):
+    staff_only()
     frappe.only_for("System Manager")
     url = "https://productivity.finbyz.tech/api/method/productivity_backend.api.receive_user_list"
     organization_name = frappe.db.get_single_value(
@@ -805,6 +837,9 @@ def get_active_projects():
     """
     API_PATH: /api/method/productivity_next.api.get_active_projects
     """
+    staff_only()
+    if not frappe.has_permission("Project", "read"):
+        note_refusal("open projects without Project read")
     subcription = frappe.get_doc("Productify Subscription")
     if subcription.project_tracking and subcription.issue_tracking:
         projects = frappe.get_all(
@@ -814,8 +849,9 @@ def get_active_projects():
     return []
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(methods=["GET"])
 def get_employee_last_callTime(employee=None):
+    staff_only()
     check_employee_access(employee)
     if not employee:
         return {"message": "Something went wrong"}
@@ -842,6 +878,7 @@ def get_employee_last_callTime(employee=None):
 
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_employee_fincall(employee, employee_mobile, customer_no, date, call_datetime):
+    staff_only()
     validate_sql_args(employee=employee, employee_mobile=employee_mobile, customer_no=customer_no, date=date, call_datetime=call_datetime)
     check_employee_access(employee, enforce=True)
     if (
@@ -853,12 +890,14 @@ def get_employee_fincall(employee, employee_mobile, customer_no, date, call_date
     ):
         return "Something went wrong"
 
+    values = {"date": str(date), "employee": employee, "employee_mobile": str(employee_mobile),
+              "customer_no": str(customer_no), "call_datetime": str(call_datetime)}
     employee_fincall = frappe.db.sql(
-        f"""
+        """
     SELECT name, link_to, contact, link_name, calltype, fincall_log_ref, spoke_about
     FROM `tabEmployee Fincall`
-    WHERE date = '{date}' AND employee = '{employee}' AND employee_mobile = '{employee_mobile}' AND customer_no = '{customer_no}' AND call_datetime = '{call_datetime}'
-    """,
+    WHERE date = %(date)s AND employee = %(employee)s AND employee_mobile = %(employee_mobile)s AND customer_no = %(customer_no)s AND call_datetime = %(call_datetime)s
+    """, values,
         as_dict=True,
     )
 
@@ -876,7 +915,7 @@ def get_employee_fincall(employee, employee_mobile, customer_no, date, call_date
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"])
 def create_fincall(
     employee,
     employee_mobile,
@@ -888,6 +927,7 @@ def create_fincall(
     raw_log=None,
     client=None,
 ):
+    staff_only()
     check_employee_access(employee)
     employee_details = frappe.db.get_value(
         "Employee",
@@ -980,6 +1020,7 @@ def create_fincall(
 def is_stop_disabled():
     """
     API_PATH: /api/method/productivity_next.api.is_stop_disabled"""
+    staff_only()
     subscription = frappe.get_doc("Productify Subscription")
     current_user = frappe.db.get_value(
         "Employee", filters={"user_id": frappe.session.user}, fieldname="name"
@@ -995,6 +1036,7 @@ def is_stop_disabled():
 def get_productify_subsription():
     """
     API_PATH: /api/method/productivity_next.api.is_stop_disabled"""
+    staff_only()
     subscription = frappe.get_doc("Productify Subscription")
     current_user = frappe.db.get_value(
         "Employee", filters={"user_id": frappe.session.user}, fieldname="name"
@@ -1013,6 +1055,7 @@ from datetime import timedelta, datetime
 import frappe
 @frappe.whitelist()
 def calculate_total_working_hours(employee, from_date, to_date, daily_working_hours, saturday_working_hours):
+    staff_only()
     check_employee_access(employee, enforce=True)
     from_date = getdate(from_date)
     to_date = getdate(to_date)
@@ -1068,8 +1111,10 @@ def calculate_total_working_hours(employee, from_date, to_date, daily_working_ho
 
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_home_dashboard_data_for_mobile_app(employee, start_date, end_date):
+    staff_only()
     validate_sql_args(employee=employee, start_date=start_date, end_date=end_date)
     check_employee_access(employee)
+    values = sql_values(employee, start_date, end_date)
     data = {}
     weekday_hours = frappe.db.get_single_value('Productify Configuration', 'active_hours_per_day')
     saturday_hours = frappe.db.get_single_value('Productify Configuration', 'active_hours_on_saturday')
@@ -1085,26 +1130,26 @@ def get_home_dashboard_data_for_mobile_app(employee, start_date, end_date):
         hours_on_saturday
     )
 
-    idle_time_data = frappe.db.sql(f"""
+    idle_time_data = frappe.db.sql("""
         SELECT from_time as start_time, to_time as end_time
         FROM `tabEmployee Idle Time`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' AND employee = '{employee}'
-    """, as_dict=True)
+        WHERE date >= %(start_date)s AND date <= %(end_date)s AND employee = %(employee)s
+    """, values, as_dict=True)
 
     # Fetch fincall time logs
-    fincall_time_data = frappe.db.sql(f"""
+    fincall_time_data = frappe.db.sql("""
         SELECT call_datetime as start_time, ADDTIME(call_datetime, SEC_TO_TIME(duration)) as end_time
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' AND date <= '{end_date}' AND employee = '{employee}' AND (calltype != 'Missed' AND calltype != 'Rejected')
-    """, as_dict=True)
+        WHERE date >= %(start_date)s AND date <= %(end_date)s AND employee = %(employee)s AND (calltype != 'Missed' AND calltype != 'Rejected')
+    """, values, as_dict=True)
 
     # Fetch meeting time logs
-    meeting_time_data = frappe.db.sql(f"""
+    meeting_time_data = frappe.db.sql("""
         SELECT meeting_from as start_time, meeting_to as end_time
         FROM `tabMeeting` as m
         JOIN `tabMeeting Company Representative` as mcr ON m.name = mcr.parent
-        WHERE m.meeting_from >= '{start_date} 00:00:00' AND m.meeting_to <= '{end_date} 23:59:59' AND m.docstatus = 1 AND mcr.employee = '{employee}'
-    """, as_dict=True)
+        WHERE m.meeting_from >= %(start_dt)s AND m.meeting_to <= %(end_dt)s AND m.docstatus = 1 AND mcr.employee = %(employee)s
+    """, values, as_dict=True)
 
     # Combine all non-idle periods (meetings and calls)
     non_idle_periods = fincall_time_data + meeting_time_data
@@ -1139,22 +1184,22 @@ def get_home_dashboard_data_for_mobile_app(employee, start_date, end_date):
     total_idle_time = flt(total_idle_seconds) 
 
     list_data = []
-    meeting_total_data = frappe.db.sql(f"""
+    meeting_total_data = frappe.db.sql("""
         SELECT m.meeting_from as start_time, m.meeting_to as end_time
         FROM `tabMeeting` as m
         JOIN `tabMeeting Company Representative` as mcr ON m.name = mcr.parent
-        WHERE m.meeting_from >= '{start_date} 00:00:00' and m.meeting_to <= '{end_date} 23:59:59' and m.docstatus = 1 and mcr.employee ='{employee}' 
-    """, as_dict=True)
-    calls_total_data = frappe.db.sql(f"""
+        WHERE m.meeting_from >= %(start_dt)s and m.meeting_to <= %(end_dt)s and m.docstatus = 1 and mcr.employee =%(employee)s 
+    """, values, as_dict=True)
+    calls_total_data = frappe.db.sql("""
         SELECT call_datetime as start_time, ADDTIME(call_datetime, SEC_TO_TIME(duration)) as end_time
         FROM `tabEmployee Fincall`
-        WHERE date >= '{start_date}' and date <= '{end_date}' and employee = '{employee}' and (calltype != 'Missed' and calltype != 'Rejected')
-    """, as_dict=True)
-    application_total_data = frappe.db.sql(f"""
+        WHERE date >= %(start_date)s and date <= %(end_date)s and employee = %(employee)s and (calltype != 'Missed' and calltype != 'Rejected')
+    """, values, as_dict=True)
+    application_total_data = frappe.db.sql("""
         SELECT from_time as start_time, to_time as end_time
         FROM `tabApplication Usage log`
-        WHERE date >= '{start_date}' and date <= '{end_date}' and employee = '{employee}'
-    """, as_dict=True)
+        WHERE date >= %(start_date)s and date <= %(end_date)s and employee = %(employee)s
+    """, values, as_dict=True)
 
     list_data.append(meeting_total_data)
     list_data.append(calls_total_data)
@@ -1219,8 +1264,6 @@ def get_home_dashboard_data_for_mobile_app(employee, start_date, end_date):
     total_active_hours = total_time - total_idle_time
     data["toal_active_hours"] = total_active_hours
     data["total_time"] = total_time
-    values = {"employee": employee, "start_date": start_date, "end_date": end_date}
-
     call_counts = dict(frappe.db.sql("""
         SELECT calltype, COUNT(*) FROM `tabEmployee Fincall`
         WHERE employee = %(employee)s AND date BETWEEN %(start_date)s AND %(end_date)s
@@ -1261,6 +1304,8 @@ def get_home_dashboard_data_for_mobile_app(employee, start_date, end_date):
 
 @frappe.whitelist(allow_guest=False, methods=["POST"])
 def set_token_to_productify_subscription(token):
+    frappe.only_for("System Manager")
+    staff_only()
     subscription = frappe.get_doc("Productify Subscription")
     subscription.token = token
     subscription.token_updated_on = frappe.utils.today()
@@ -1269,8 +1314,9 @@ def set_token_to_productify_subscription(token):
 
 
 import re
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(methods=["GET"])
 def get_meeting_data_for_mobile_app(user, start_date, end_date):
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user)
     values = {"user": user, "start_dt": f"{start_date} 00:00:00", "end_dt": f"{end_date} 23:59:59"}
@@ -1325,20 +1371,22 @@ def get_meeting_data_for_mobile_app(user, start_date, end_date):
 
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_application_data_for_mobile_app(user, start_date, end_date):
+    staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
     check_employee_access(user)
+    values = sql_values(user, start_date, end_date)
     data = {}
-    total_web_data = frappe.db.sql(f"""
+    total_web_data = frappe.db.sql("""
         SELECT sum(duration) as total_web_duration, count(DISTINCT domain) as total_web_count
         FROM `tabApplication Usage log`
-        WHERE date >= '{start_date}' and date <= '{end_date}' and employee = '{user}' and (url is not null or url != '')
-    """, as_dict=True)
+        WHERE date >= %(start_date)s and date <= %(end_date)s and employee = %(user)s and (url is not null or url != '')
+    """, values, as_dict=True)
 
-    total_app_data = frappe.db.sql(f"""
+    total_app_data = frappe.db.sql("""
         SELECT sum(duration) as total_app_duration, count(DISTINCT application_name) as total_app_count
         FROM `tabApplication Usage log`
-        WHERE date >= '{start_date}' and date <= '{end_date}' and employee = '{user}' and (url is null or url = '')
-    """, as_dict=True)
+        WHERE date >= %(start_date)s and date <= %(end_date)s and employee = %(user)s and (url is null or url = '')
+    """, values, as_dict=True)
 
     data["total_web_duration"] = total_web_data[0]["total_web_duration"] or 0.0 
     data["total_web_count"] = total_web_data[0]["total_web_count"]
@@ -1357,6 +1405,7 @@ from frappe.utils import cstr
 
 @frappe.whitelist(allow_guest=False)
 def get_profile_photo(**kwargs):
+    staff_only()
     employee = kwargs.get('employee')
     
     if not employee:
@@ -1406,9 +1455,11 @@ def get_profile_photo(**kwargs):
             "encoded_string": None,
         }
 
-# The mobile app calls this without its sign-in: drop allow_guest and guest_ok once it is fixed
+# The mobile app calls this at start-up without its sign-in: drop allow_guest and guest_ok once it is
+# fixed. It returns only which three modules (calls, application usage, sales) are on.
 @frappe.whitelist(allow_guest=True)
 def get_allowed_modules(employee=None):
+    validate_sql_args(employee=employee)
     check_employee_access(employee, guest_ok=True)
     if not employee:
         return []
@@ -1423,6 +1474,7 @@ def get_allowed_modules(employee=None):
 # Mobile App APIs
 @frappe.whitelist(methods=['POST', 'GET'])
 def location():
+    staff_only()
     if frappe.request.method == "POST":
         data = json.loads(frappe.request.data)
         if locations := data.get("location"):
@@ -1435,6 +1487,7 @@ def location():
                     location_log_create(row, data.get('employee') or (row.get("extras") or {}).get("employee"))
 
 def location_log_create(row: dict, employee: str):
+    check_employee_access(employee)
     if frappe.db.exists("Location History", {"employee": employee, "uuid": row.get("uuid")}):
         return
     if row.get("timestamp"):
@@ -1477,6 +1530,7 @@ def location_log_create(row: dict, employee: str):
 
 @frappe.whitelist(methods=['GET','POST'])
 def get_map_plot(employee, start_date, end_date):
+    staff_only()
     check_employee_access(employee)
     return frappe.get_list(
         "Location History",
@@ -1503,8 +1557,10 @@ def get_timeline(employee, start_date, end_date):
     :param end_date: End date for tracking
     :return: Detailed location and activity tracking
     """
+    staff_only()
     validate_sql_args(employee=employee)
     check_employee_access(employee)
+    values = {"employee": employee}
     import math
     import traceback
     from geopy.distance import geodesic
@@ -1562,14 +1618,14 @@ def get_timeline(employee, start_date, end_date):
             where dl.link_doctype = 'Company'
         """, as_dict=True)
 
-        user = frappe.db.sql(f"""select user_id from `tabEmployee` where name = '{employee}'""", as_dict=True)
+        user = frappe.db.sql("""select user_id from `tabEmployee` where name = %(employee)s""", values, as_dict=True)
         
         # Modify the ignored locations query to use correct user comparison
-        ignored_locations = frappe.db.sql(f"""
+        ignored_locations = frappe.db.sql("""
             select description, latitude, longitude
             from `tabIgnore Locations`
-            where user = '{user[0]['user_id']}'
-        """, as_dict=True)
+            where user = %s
+        """, (user[0]['user_id'],), as_dict=True)
         
         company_coords = [
             {
@@ -1738,7 +1794,8 @@ def get_timeline(employee, start_date, end_date):
                 total_driving_time += int((end_time - start_time).total_seconds())
 
             # Fetch and process meeting data (rest of the code remains the same)
-            meeting_data = frappe.db.sql(f"""
+            values.update(start_time=str(start_time), end_time=str(end_time))
+            meeting_data = frappe.db.sql("""
                 SELECT 
                     m.name, 
                     CASE 
@@ -1754,10 +1811,10 @@ def get_timeline(employee, start_date, end_date):
                     TIMESTAMPDIFF(SECOND, m.meeting_from, m.meeting_to) AS duration
                 FROM `tabMeeting` AS m 
                 JOIN `tabMeeting Company Representative` AS mcr ON mcr.parent = m.name
-                WHERE mcr.employee = '{employee}' 
+                WHERE mcr.employee = %(employee)s 
                     AND m.docstatus = 1 
-                    AND CAST(m.meeting_from AS DATETIME) BETWEEN CAST('{start_time}' AS DATETIME) AND CAST('{end_time}' AS DATETIME)
-            """, as_dict=True)
+                    AND CAST(m.meeting_from AS DATETIME) BETWEEN CAST(%(start_time)s AS DATETIME) AND CAST(%(end_time)s AS DATETIME)
+            """, values, as_dict=True)
 
             row['meetings'] = meeting_data if meeting_data else []
             if row['activity_type'] == 'still':
@@ -1816,6 +1873,7 @@ def calculate_total_distance(route):
 
 @frappe.whitelist()
 def ignore_location(latitude,longitude,user,description):
+    staff_only()
     check_employee_access(user, enforce=True)
     doc = frappe.new_doc("Ignore Locations")
     doc.user = user
@@ -1829,6 +1887,9 @@ def ignore_location(latitude,longitude,user,description):
 @frappe.whitelist()
 def task_mail_remainder():
     # Enqueue the task for sending reminder emails
+    staff_only()
+    if "System Manager" not in frappe.get_roles():
+        note_refusal("task reminder mails for everyone")
     try:
         frappe.enqueue(
             task_mails,  # Renamed function to send_task_mails for clarity
@@ -1848,6 +1909,7 @@ def task_mails():
     child table of the "Productify Subscription" doctype and have "Active" status.
     """
 
+    staff_only()
     today = date.today() - timedelta(days=1)  # Past Date
     formatted_date = today.strftime("%d-%m-%Y")
     new_formatted_date = today.strftime("%d %B %Y")
@@ -2015,6 +2077,7 @@ def task_mails():
 
 @frappe.whitelist()
 def get_do_not_send_task_reminder_email_value():
+    staff_only()
     result = frappe.db.sql("""
         SELECT 
             field,
@@ -2036,6 +2099,7 @@ def get_do_not_send_task_reminder_email_value():
 
 @frappe.whitelist()
 def get_user_avatar(email:str):
+    staff_only()
     return {
         "user_image": frappe.get_value("User", email, "user_image"),
         "full_name": frappe.get_value("User", email, "full_name")
@@ -2043,6 +2107,7 @@ def get_user_avatar(email:str):
 
 @frappe.whitelist()
 def get_user_time_on_tasks(employee, tasks, from_date = None, to_date = None):
+    staff_only()
     check_employee_access(employee)
     tasks = json.loads(tasks)
     if not tasks:
@@ -2093,6 +2158,7 @@ def get_all_employee_time_on_tasks(tasks, from_date=None, to_date=None):
     logs only, without adding today's Timesheet hours.
     Task read access grants access to this contributor breakdown.
     """
+    staff_only()
     try:
         tasks = frappe.parse_json(tasks)
     except (TypeError, ValueError):
@@ -2159,6 +2225,7 @@ TASKS_DUE_AFTER_RANGE_DAYS = 5
 
 @frappe.whitelist()
 def get_tasks(assignee=None, start_date=None, end_date=None,filters=None):
+    staff_only()
     check_employee_access(assignee)
     if filters:
         filters = frappe.parse_json(filters)
@@ -2298,6 +2365,7 @@ def get_timesheet_time_on_tasks(employee, tasks, from_date, to_date):
     adds up to Project Time and includes today. (Until Nov 2026 this read Timesheet time logs,
     which miss today and can differ from the tracked activity.)
     """
+    staff_only()
     check_employee_access(employee, enforce=True)
     validate_sql_args(from_date=from_date, to_date=to_date)
     tasks = frappe.parse_json(tasks)
@@ -2321,6 +2389,7 @@ def get_task_tree_time(employee, tasks, from_date, to_date):
     get_timesheet_time_on_tasks. Subtasks count whether or not they are listed. on_tasks is the
     employee's time on all tasks in the period, listed or not; total is the Dashboard's Total Time.
     """
+    staff_only()
     check_employee_access(employee, enforce=True)
     validate_sql_args(from_date=from_date, to_date=to_date)
     tasks = frappe.parse_json(tasks)
@@ -2395,6 +2464,7 @@ def get_task_tree_time(employee, tasks, from_date, to_date):
 @frappe.whitelist(methods=['POST'])
 def complete_todo(doctype, name, todo=None, assign_to=None, status="Completed", ignore_permissions=False):
 
+    staff_only()
     if not ignore_permissions:
         frappe.get_doc(doctype, name).check_permission()
     try:
@@ -2453,6 +2523,7 @@ def complete_todo(doctype, name, todo=None, assign_to=None, status="Completed", 
 
 @frappe.whitelist()
 def get_defaults_productivity():
+    staff_only()
     result = frappe.db.sql("""
         SELECT 
             field,
@@ -2477,6 +2548,7 @@ def get_defaults_productivity():
 
 @frappe.whitelist()
 def get_employee_working_tasks():
+    staff_only()
     employees = frappe.get_list('Employee', fields=['name', 'employee_name', 'user_id'], filters={'status': 'Active'})
     latest_logs = frappe.db.sql(f"""
         WITH ranked_logs AS (
@@ -2551,9 +2623,11 @@ def get_employee_working_tasks():
 
 @frappe.whitelist()
 def working_hour_exception_details(doc_id):
+    staff_only()
     if not doc_id:
         frappe.throw("Document ID is required")
 
+    check_employee_access(frappe.db.get_value("Working Hours Exception", doc_id, "employee"))
     data = frappe.db.sql("""
         SELECT employee_name, starting_date, total_hours, productivity_score
         FROM `tabWorking Hours Exception`
@@ -2567,10 +2641,12 @@ def working_hour_exception_details(doc_id):
 
 @frappe.whitelist()
 def submit_working_hour_exception_reason(doc_id,reason):
+    staff_only()
     if not doc_id or not reason:
         frappe.throw("Both Document ID and Reason are required")
 
     doc = frappe.get_doc("Working Hours Exception", doc_id)
+    check_employee_access(doc.employee)
 
     # Store JSON as string (only if short enough)
     if doc.reason:
@@ -2581,6 +2657,7 @@ def submit_working_hour_exception_reason(doc_id,reason):
 
 @frappe.whitelist()
 def make_developer_document_meetings(source_name, doctype, ref_doctype, target_doc=None):
+    staff_only()
     def set_missing_values(source, target):
         target.party_type = doctype
         now = now_datetime()
@@ -2617,6 +2694,7 @@ def make_developer_document_meetings(source_name, doctype, ref_doctype, target_d
 
 @frappe.whitelist()
 def is_users_added_in_productify_subscription() -> bool:
+    staff_only()
     try:
         count = frappe.db.count('List of User', {
             'parent': "Productify Subscription",
@@ -2630,6 +2708,9 @@ def is_users_added_in_productify_subscription() -> bool:
 
 @frappe.whitelist(methods=["POST"])
 def fetch_followup_contacts(link_doctype,link_name):
+    staff_only()
+    if not frappe.has_permission("Contact", "read"):
+        note_refusal("contacts without Contact read", link_doctype, link_name)
     query = """
         SELECT DISTINCT
             c.full_name,
@@ -2652,10 +2733,8 @@ def get_time_utilization_daily(from_date=None, to_date=None, employee=None, proj
     check_employee_access(employee, enforce=True)
     if not project:
         return []
-    projects = get_projects()
-    project = projects[0].name
-    portal_users = frappe.db.sql(f"""select pu.user from `tabProject` as p join `tabPortal User` as pu on p.customer = pu.parent where p.name = '{project}'""", as_dict=1)
-    if frappe.session.user not in [user['user'] for user in portal_users]:
+    project = _portal_project()
+    if not _is_portal_user_of(project):
         raise frappe.PermissionError
     # Build filters for the report
     filters = {
@@ -2682,38 +2761,20 @@ def get_time_utilization_daily(from_date=None, to_date=None, employee=None, proj
     columns, data = project_time_analysis_execute(filters)
     return data    
 
-@frappe.whitelist()
-def get_projects(user):
-    if not project:
-        return []
-    projects = get_projects()
-    project = projects[0].name
-    portal_users = frappe.db.sql(f"""select pu.user from `tabProject` as p join `tabPortal User` as pu on p.customer = pu.parent where p.name = '{project}'""", as_dict=1)
-    if frappe.session.user not in [user['user'] for user in portal_users]:
-        raise frappe.PermissionError
-    user2 = frappe.session.user
-    projects = frappe.db.sql(f"""
-        SELECT DISTINCT p.name as name, p.project_name 
-        from `tabProject` as p 
-        join `tabPortal User` as pu on p.customer = pu.parent 
-        where pu.user = '{user2}'
-        order by  p.resource_based_project DESC""",as_dict=1)
-    return projects
 from dateutil.parser import parse
 @frappe.whitelist()
 def user_activity_images(user=None, start_date=None, end_date=None, project=None, offset=0):
+    staff_only()
     validate_sql_args(user=user, project=project)
     check_employee_access(user, enforce=True)
-    projects = get_projects()
-    project = projects[0].name
+    project = _portal_project()
     # parsed_datetime = datetime.strptime(start_date, '%d/%m/%Y, %I:%M:%S %p')
     # start_date = parsed_datetime.strftime('%Y-%m-%d  %H:%M:%S')
     # parsed_datetime_ = datetime.strptime(end_date, '%d/%m/%Y, %I:%M:%S %p')
     # end_date = parsed_datetime_.strftime('%Y-%m-%d  %H:%M:%S')
     if not project:
         return []
-    portal_users = frappe.db.sql(f"""select pu.user from `tabProject` as p join `tabPortal User` as pu on p.customer = pu.parent where p.name = '{project}'""", as_dict=1)
-    if frappe.session.user not in [user['user'] for user in portal_users]:
+    if not _is_portal_user_of(project):
         raise frappe.PermissionError
     else:
         data = frappe.get_all("Screen Screenshot Log", filters={ "project":project, "employee":user,"time": ["BETWEEN", [start_date, end_date]]}, order_by="time desc", group_by="time", fields=["screenshot", "time","active_app"])
@@ -2738,10 +2799,8 @@ def get_task_list(from_date, to_date, project, assignee=None):
     check_employee_access(assignee, enforce=True)
     if not project:
         return []
-    projects = get_projects()
-    project = projects[0].name
-    portal_users = frappe.db.sql(f"""select pu.user from `tabProject` as p join `tabPortal User` as pu on p.customer = pu.parent where p.name = '{project}'""", as_dict=1)
-    if frappe.session.user not in [user['user'] for user in portal_users]:
+    project = _portal_project()
+    if not _is_portal_user_of(project):
         raise frappe.PermissionError
     if not from_date or not to_date:
         return []
@@ -2775,12 +2834,34 @@ def get_task_list(from_date, to_date, project, assignee=None):
 
 @frappe.whitelist()
 def get_projects():
-    current_user = frappe.session.user
-    projects = frappe.db.sql(f"""
+    """The portal project of the signed-in user (finbyz.tech/user-activity)."""
+    query = """
         SELECT DISTINCT p.name as name, p.project_name 
         from `tabProject` as p 
         join `tabPortal User` as pu on p.customer = pu.parent 
-        where pu.user = '{current_user}'
+        where pu.user = %(user)s
+        {permitted}
         order by  p.resource_based_project DESC
-        LIMIT 1""",as_dict=1)
-    return projects
+        LIMIT 1"""
+    user = frappe.session.user
+    # A client login gets only projects it has a Project user permission for
+    permitted = "" if is_staff(user) else """and exists (
+        select 1 from `tabUser Permission` up
+        where up.allow = 'Project' and up.user = pu.user and up.for_value = p.name
+            and (up.apply_to_all_doctypes = 1 or up.applicable_for = 'Project'))"""
+    return frappe.db.sql(query.format(permitted=permitted), {"user": user}, as_dict=1)
+
+
+def _portal_project():
+    projects = get_projects()
+    if not projects:
+        raise frappe.PermissionError
+    return projects[0].name
+
+
+def _is_portal_user_of(project):
+    return bool(frappe.db.sql(
+        """select 1 from `tabProject` as p join `tabPortal User` as pu on p.customer = pu.parent
+        where p.name = %s and pu.user = %s limit 1""",
+        (project, frappe.session.user),
+    ))

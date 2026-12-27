@@ -6,6 +6,7 @@ import frappe
 from productivity_next.task_enhancement.task_comments import WAITING_FIELDS
 from frappe import _
 from frappe.utils import cstr, getdate
+from productivity_next.access import staff_only
 
 def execute(filters=None):
     columns = get_columns(filters)
@@ -373,6 +374,10 @@ def get_tasks(filters):
 @frappe.whitelist()
 def copy_project_tasks(original_project, new_project_name, new_assignee=None):
     """Copy all tasks from one project to another, preserving task hierarchy"""
+    staff_only()
+    frappe.has_permission("Project", "read", original_project, throw=True)
+    frappe.has_permission("Project", "read", new_project_name, throw=True)
+    frappe.has_permission("Task", "create", throw=True)
     frappe.log_error(f"Starting task copy: {original_project} ➜ {new_project_name}")
 
     root_tasks = frappe.get_all(
@@ -406,6 +411,10 @@ def copy_project_tasks(original_project, new_project_name, new_assignee=None):
 @frappe.whitelist()
 def copy_task_tree(task_name, new_project, new_assignee=None, new_parent=None, task_mapping=None):
     """Recursively copy a task and its children"""
+    staff_only()
+    frappe.has_permission("Task", "read", task_name, throw=True)
+    frappe.has_permission("Project", "read", new_project, throw=True)
+    frappe.has_permission("Task", "create", throw=True)
     task_mapping = task_mapping or {}
 
     try:

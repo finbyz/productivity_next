@@ -38,6 +38,7 @@ from productivity_next.meeting_sync.google_meet.client import (
 	paginate,
 	request,
 )
+from productivity_next.access import staff_only
 
 DEFAULT_LOOKBACK_HOURS = 6
 # How long after a call the transcript is still looked for.
@@ -466,6 +467,7 @@ def create_meeting_from_log(log_name, force=0):
 
 @frappe.whitelist()
 def queue_sync():
+	staff_only()
 	frappe.only_for("System Manager")
 	frappe.enqueue(
 		"productivity_next.meeting_sync.google_meet.sync.sync_recent_conferences",
@@ -480,6 +482,7 @@ def queue_sync():
 def test_connection(email=None):
 	"""Check the service account against one employee (or `email`): Meet, Calendar and
 	Directory access. Returns what worked and the error text of what did not."""
+	staff_only()
 	frappe.only_for("System Manager")
 	from productivity_next.meeting_sync.google_meet.client import SCOPE_DIRECTORY_READ, admin_email
 

@@ -10,6 +10,7 @@ import json
 from frappe.utils import cint, getdate, get_fullname, get_url_to_form,now_datetime, get_datetime
 # from erpnext.accounts.party import get_party_details
 from productivity_next.productivity_next.doctype.meeting_schedule.meeting_schedule import _get_party_details
+from productivity_next.access import staff_only
 
 class Meeting(Document):
 	def before_submit(self):
@@ -202,6 +203,7 @@ def get_events(start, end, filters=None):
 	:param filters: Filters (JSON).
 	"""
 	#filters = json.loads(filters)
+	staff_only()
 	from frappe.desk.calendar import get_event_conditions
 	conditions = get_event_conditions("Meeting", filters)
 
@@ -360,6 +362,7 @@ def _can_use_party(party_type, party):
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def party_contact_query(doctype, txt, searchfield, start, page_len, filters):
+	staff_only()
 	filters = frappe.parse_json(filters) or {}
 	link_doctype = filters.get("link_doctype")
 	link_name = filters.get("link_name")
@@ -382,6 +385,7 @@ def party_contact_query(doctype, txt, searchfield, start, page_len, filters):
 
 @frappe.whitelist()
 def get_party_contact_details(contact, party_type=None, party=None):
+	staff_only()
 	if not contact or not frappe.db.exists("Contact", contact):
 		return {}
 	allowed = frappe.has_permission("Contact", "read", doc=contact) or (
