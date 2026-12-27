@@ -484,7 +484,7 @@ def get_user_idel_time(employee=None):
 
     all_logs = frappe.db.get_all(
         "Employee Idle Time",
-        filters={"employee": employee, "end_time": ["Between", [nowdate(), nowdate()]]},
+        filters={"employee": employee, "to_time": ["Between", [nowdate(), nowdate()]]},
         fields=["duration", "employee"],
         order_by="creation ",
     )
@@ -1031,7 +1031,7 @@ def is_stop_disabled():
         filter(lambda user: user.employee == current_user, subscription.list_of_users),
         None,
     )
-    return user.get("disable_stop_button", False)
+    return user.get("disable_stop_button", False) if user else False
 
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_productify_subsription():
@@ -1048,7 +1048,7 @@ def get_productify_subsription():
         None,
     )
     return {
-        "is_stop_disabled": user.get("disable_stop_button", False),
+        "is_stop_disabled": user.get("disable_stop_button", False) if user else False,
         "enable_blurred_screenshot": subscription.get("enable_blurred_screenshot",False),
     }
 
@@ -1300,7 +1300,7 @@ def get_home_dashboard_data_for_mobile_app(employee, start_date, end_date):
     data["total_app_duration"] = breakdown.get("application_app", 0)
     data["total_app_count"] = log_counts.get(0, 0)
     data["total_system_duration"] = breakdown.get("application", 0)
-    data["productivity_score"] = round(((total_active_hours / 3600) / productivity_score) * 100, 2)
+    data["productivity_score"] = round(((total_active_hours / 3600) / productivity_score) * 100, 2) if productivity_score else 0
     return data
 
 @frappe.whitelist(allow_guest=False, methods=["POST"])
@@ -1345,7 +1345,7 @@ def get_meeting_data_for_mobile_app(user, start_date, end_date):
     company = []
     party = []
     for meet in meetings:
-        meet["discussion"] = re.sub(r'<[^>]+>', '', meet["discussion"])
+        meet["discussion"] = re.sub(r'<[^>]+>', '', meet["discussion"] or '')
         company_representative = frappe.db.sql("""
             SELECT employee_name
             FROM `tabMeeting Company Representative`
@@ -1465,7 +1465,7 @@ def get_allowed_modules(employee=None):
     if not employee:
         return []
     modules = {}
-    data = frappe.get_value("List of User", filters = {"employee": employee}, fieldname = ["fincall", "application_usage", "sales_person"])
+    data = frappe.get_value("List of User", filters = {"employee": employee}, fieldname = ["fincall", "application_usage", "sales_person"]) or (0, 0, 0)
     modules["fincall"] = data[0]
     modules["application_usage"] = data[1]
     modules["sales_person"] = data[2]
