@@ -581,14 +581,16 @@ def _receive(job_path, queue="long"):
     if not is_enabled(TEAMS):
         return Response(status=202)
 
-    data = frappe.request.get_json(force=True, silent=True) or {}
-    notifications = data.get("value") or []
+    data = frappe.request.get_json(force=True, silent=True)
+    notifications = data.get("value") if isinstance(data, dict) else None
+    notifications = [n for n in notifications if isinstance(n, dict)] if isinstance(notifications, list) else []
 
     valid, rejected = _filter_by_client_state(notifications)
     if rejected:
-        frappe.log_error(
-            title=f"[WEBHOOK] Dropped {len(rejected)} notification(s) with invalid clientState",
-            message=f"job={job_path}\n\n{json.dumps(rejected, indent=2, default=str)[:3000]}",
+        # Anyone can post here: a log file line, not an Error Log row, and never the sent content
+        # (after a change of secret it holds the old one)
+        frappe.logger("meeting_sync", allow_site=True).error(
+            f"[WEBHOOK] Dropped {len(rejected)} notification(s) with invalid clientState job={job_path}"
         )
     if notifications and not valid:
         frappe.response.http_status_code = 401
