@@ -32,6 +32,7 @@ from productivity_next.meeting_sync.teams.webhook import (
     participants_from_log,
     process_transcript,
 )
+from productivity_next.access import staff_only
 
 _FAILED_RESOURCE_MARKER = "[TRANSCRIPT] Bad resource format: "
 
@@ -145,6 +146,7 @@ def reprocess_transcript_resource(resource, skip_if_complete=1):
 @frappe.whitelist()
 def verify_transcript_access(user_id=None):
     """Test whether the Azure app can fetch transcript content for a user."""
+    staff_only()
     frappe.only_for("System Manager")
     from productivity_next.meeting_sync.teams.token_manager import get_access_token
 

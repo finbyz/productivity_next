@@ -1,8 +1,11 @@
 import frappe
 from frappe import _
 from datetime import datetime,time
+from productivity_next.access import validate_sql_args
 
 def execute(filters=None):
+    # these values are put into SQL text below
+    validate_sql_args(employee=filters.get("employee"), date=filters.get("date"))
     if filters.get("employee") and filters.get("date"):
         columns = ["Hour", "Count", "Fincall Count","Activity Count"]
     elif not filters.get("employee") and filters.get("date"):

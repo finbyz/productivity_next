@@ -7,6 +7,7 @@ from productivity_next.productivity_next.report.project_time_analysis.project_ti
     get_columns as report_get_columns,
 )
 from productivity_next.access import check_employee_access, visible_employees
+from productivity_next.access import staff_only
 
 # ⚠️ Confirm this matches the actual fieldname on Employee master
 DEPLOYABLE_FIELDNAME = "deployable"
@@ -195,6 +196,7 @@ def get_team_tree(deployable_only=1):
     master "deployable" checkbox checked are included as leaves (managers with
     deployable people under them are still kept as pass-through branches).
     """
+    staff_only()
     deployable_only = cint(deployable_only)
     user = frappe.session.user
     valid_employees = get_all_subscribed_employees()
@@ -253,6 +255,7 @@ def get_subtree_ids(employee):
     at any depth. Used when a lead is selected and the whole team's data
     should be aggregated.
     """
+    staff_only()
     check_employee_access(employee, enforce=True)
     children_map = _build_children_map(_get_active_employees())
 
@@ -291,6 +294,7 @@ def get_columns(show_deployment_rate=0):
     """
     Re-uses the existing report's get_columns() untouched.
     """
+    staff_only()
     filters = _build_filters(
         {
             "show_employee": 1,
@@ -316,6 +320,7 @@ def get_node_data(
     """
     Fetch rows for one node (employee) of the tree using the existing report.
     """
+    staff_only()
     check_employee_access(employee, enforce=True)
     include_subtree = cint(include_subtree)
 
@@ -361,6 +366,7 @@ def get_employees_data(
     in the set, so leads can be included or excluded independently of the
     reports_to chain. Used by the quick-stat tiles.
     """
+    staff_only()
     _employees = frappe.parse_json(employees) if isinstance(employees, str) else (employees or [])
     check_employee_access(*(_employees if isinstance(_employees, list) else [_employees]), enforce=True)
     if isinstance(employees, str):
@@ -394,6 +400,7 @@ def get_all_subscribed_employees_list():
     Return list of all subscribed employees with their basic info.
     Used for the 'All Employees' view.
     """
+    staff_only()
     employees = []
 
     try:

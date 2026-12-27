@@ -4,6 +4,7 @@ from datetime import datetime
 from datetime import timedelta
 from frappe.utils import today
 from productivity_next.access import check_employee_access, validate_sql_args
+from productivity_next.access import staff_only
 
 def get_employee_and_date():
     employee = frappe.form_dict.get('employee')
@@ -25,7 +26,9 @@ def secs_to_hhmm(secs):
 
 @frappe.whitelist()
 def get_summary_data():
+    staff_only()
     employee, date = get_employee_and_date()
+    values = {"employee": employee, "date": str(date)}
     # Calls
     calls = frappe.db.get_all(
         'Employee Fincall',
@@ -63,16 +66,16 @@ def get_summary_data():
     external_dur = meeting_secs(external)
     total_meet = meeting_secs(meetings)
     # System Usage (segregate App/Web by url is null or not)
-    total_web_data = frappe.db.sql(f'''
+    total_web_data = frappe.db.sql('''
         SELECT sum(duration) as total_web_duration, count(*) as total_web_count
         FROM `tabApplication Usage log`
-        WHERE date = '{date}' and employee = '{employee}' and url is not null
-    ''', as_dict=True)[0]
-    total_app_data = frappe.db.sql(f'''
+        WHERE date = %(date)s and employee = %(employee)s and url is not null
+    ''', values, as_dict=True)[0]
+    total_app_data = frappe.db.sql('''
         SELECT sum(duration) as total_app_duration, count(*) as total_app_count
         FROM `tabApplication Usage log`
-        WHERE date = '{date}' and employee = '{employee}' and url is null
-    ''', as_dict=True)[0]
+        WHERE date = %(date)s and employee = %(employee)s and url is null
+    ''', values, as_dict=True)[0]
     app_dur = flt(total_app_data["total_app_duration"] or 0)
     app_count = total_app_data["total_app_count"]
     web_dur = flt(total_web_data["total_web_duration"] or 0)
@@ -112,6 +115,7 @@ def get_summary_data():
 
 @frappe.whitelist()
 def get_calls_details():
+    staff_only()
     employee, date = get_employee_and_date()
     calls = frappe.db.get_all(
         'Employee Fincall',
@@ -156,6 +160,7 @@ def bulk_set_call_projects(call_projects):
     """
     call_projects: list of dicts {name: call_id, project: project_name}
     """
+    staff_only()
     frappe.has_permission("Employee Fincall", "write", throw=True)
     import json
     call_projects = json.loads(call_projects) if isinstance(call_projects, str) else call_projects
@@ -167,6 +172,7 @@ def bulk_set_call_projects(call_projects):
 
 @frappe.whitelist()
 def get_meetings_details():
+    staff_only()
     employee, date = get_employee_and_date()
     # Return project, discussion, arranged_by, company_representative, party_representative, duration
     meetings = frappe.db.sql('''
@@ -215,6 +221,7 @@ def get_meetings_details():
     }
 @frappe.whitelist()
 def get_system_details():
+    staff_only()
     employee, date = get_employee_and_date()
     logs = frappe.db.get_all(
         'Application Usage log',
@@ -238,6 +245,7 @@ def get_system_details():
 
 @frappe.whitelist()
 def preview_timesheet():
+    staff_only()
     employee, date = get_employee_and_date()
     # Find the draft or submitted timesheet created by productify for this employee and date
     timesheets = frappe.get_list(
@@ -285,7 +293,8 @@ def preview_timesheet():
     }
 
 def get_employee_meetings(employee, date):
-    data = frappe.db.sql(f"""
+    values = {"employee": employee, "start_dt": f"{date} 00:00:00", "end_dt": f"{date} 23:59:59"}
+    data = frappe.db.sql("""
         SELECT m.name as meeting, m.meeting_from as from_time, m.meeting_to as to_time, 
            m.internal_meeting, m.project, m.task, m.meeting_arranged_by,
            mcr.employee as company_rep_employee, mcr.employee_name as company_rep_name,
@@ -293,12 +302,13 @@ def get_employee_meetings(employee, date):
         FROM `tabMeeting` as m
         LEFT JOIN `tabMeeting Company Representative` as mcr ON m.name = mcr.parent
         LEFT JOIN `tabMeeting Party Representative` as mpr ON m.name = mpr.parent
-        WHERE mcr.employee = '{employee}' and m.docstatus = 1 and m.meeting_from >= '{date} 00:00:00' and m.meeting_to <= '{date} 23:59:59'
-        """, as_dict=True)
+        WHERE mcr.employee = %(employee)s and m.docstatus = 1 and m.meeting_from >= %(start_dt)s and m.meeting_to <= %(end_dt)s
+        """, values, as_dict=True)
     return data
 
 @frappe.whitelist()
 def create_timesheet_for_employee_date():
+    staff_only()
     employee, date = get_employee_and_date()
     # Get application logs for this employee and date
     applications = frappe.get_all(
@@ -599,6 +609,7 @@ def get_activity_description(activity):
 
 @frappe.whitelist()
 def submit_timesheet(name):
+    staff_only()
     doc = frappe.get_doc("Timesheet", name)
     doc.submit()
     return {"success": True}

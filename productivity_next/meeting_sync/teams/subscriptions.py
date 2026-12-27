@@ -3,6 +3,7 @@ import requests
 from datetime import datetime, timedelta
 from productivity_next.meeting_sync.teams.token_manager import get_access_token
 from productivity_next.meeting_sync.teams.webhook import GRAPH_BASE, SUBSCRIPTION_RENEW_MINUTES, renew_subscription
+from productivity_next.access import staff_only
 
 # Graph subscriptions belong to the Azure app, not to a site: any site with the same
 # Meeting Sync Settings (e.g. a development copy of production) sees and can delete the
@@ -97,6 +98,7 @@ def is_teams_sync_enabled():
 
 @frappe.whitelist()
 def queue_ensure_subscriptions():
+    staff_only()
     frappe.only_for("System Manager")
     frappe.enqueue(
         "productivity_next.meeting_sync.teams.subscriptions.ensure_subscriptions",

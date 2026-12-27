@@ -8,12 +8,15 @@ Rule (agreed 1 Nov 2026, widened 2 Nov 2026):
   - Productify Manager and System Manager see everyone's;
   - portal (Website) users see no employee data.
 
+Since 27 Dec 2026 client logins (Website Users) and guests are always refused: every whitelisted
+method of this app starts with staff_only(), except the few listed in tests/test_access.py.
+The observe mode below is for staff only.
+
 Endpoints called by the desktop / mobile apps start in observe mode: a call that the
 rule would refuse is only written to logs/productify_access.log. Endpoints listed in
 site_config "productify_access_enforce" (or all, with "*") refuse such calls instead.
 
-Calls from someone not signed in are always refused (22 Dec 2026), except where the endpoint passes
-guest_ok=True: the mobile app still calls two endpoints without its sign-in.
+guest_ok=True is only for get_allowed_modules, which the mobile app calls without its sign-in.
 """
 
 import frappe
@@ -25,7 +28,7 @@ CACHE_SECONDS = 600
 
 def employee_of(value):
 	"""Employee for an Employee ID or a User ID; None when it is neither."""
-	if not value:
+	if not value or not isinstance(value, str):
 		return None
 	if frappe.db.exists("Employee", value):
 		return value
@@ -64,6 +67,35 @@ def _readable_employees(user):
 		return []
 
 
+def is_staff(user=None):
+	user = user or frappe.session.user
+	return user == "Administrator" or frappe.db.get_value("User", user, "user_type") == "System User"
+
+
+def staff_only():
+	"""Refuse guests and client logins (Website Users). First line of every whitelisted method.
+
+	Web calls only: background jobs and scripts have no request.
+	"""
+	if getattr(frappe, "request", None) and not is_staff():
+		note_refusal("not a staff login", enforce=True)
+
+
+def _endpoint():
+	path = frappe.request.path if getattr(frappe, "request", None) else ""
+	return path.rsplit("/", 1)[-1] or "?"
+
+
+def note_refusal(reason, *targets, enforce=False):
+	"""Write a refused call to logs/productify_access.log and, when enforced, refuse it."""
+	# Frappe sets these loggers to ERROR level, so write at that level
+	frappe.logger("productify_access", allow_site=True, max_size=5_000_000, file_count=5).error(
+		f"{'DENIED' if enforce else 'WOULD-DENY'} {_endpoint()} caller={frappe.session.user} targets={list(targets)} reason={reason}"
+	)
+	if enforce:
+		frappe.throw(_("You are not permitted to view this employee's data."), frappe.PermissionError)
+
+
 def _enforced(endpoint):
 	setting = frappe.conf.get("productify_access_enforce") or []
 	return setting == "*" or endpoint in setting
@@ -93,17 +125,11 @@ def check_employee_access(*targets, enforce=False, guest_ok=False):
 	if not reason:
 		return True
 
-	endpoint = (frappe.request.path.rsplit("/", 1)[-1] if getattr(frappe, "request", None) else "") or "?"
-	enforce = enforce or _enforced(endpoint)
+	enforce = enforce or _enforced(_endpoint())
 	# web calls only: background jobs and scripts have no request
-	if user == "Guest" and not guest_ok and getattr(frappe, "request", None):
+	if getattr(frappe, "request", None) and not (guest_ok if user == "Guest" else is_staff(user)):
 		enforce = True
-	# Frappe sets these loggers to ERROR level, so write at that level
-	frappe.logger("productify_access", allow_site=True, max_size=5_000_000, file_count=5).error(
-		f"{'DENIED' if enforce else 'WOULD-DENY'} {endpoint} caller={user} targets={list(targets)} reason={reason}"
-	)
-	if enforce:
-		frappe.throw(_("You are not permitted to view this employee's data."), frappe.PermissionError)
+	note_refusal(reason, *targets, enforce=enforce)
 	return False
 
 
@@ -116,25 +142,47 @@ _PHONE = _re.compile(r"^[0-9+\-() ]{1,25}$")
 _URLISH = _re.compile(r"^[\w.\-:/%?=&#~+@ ]{1,500}$")
 
 
+_ISO_DATE = _re.compile(r"^\d{4}-\d{2}-\d{2}([T ][\d:.+Z-]*)?$")
+
+
+def sql_values(person, start_date, end_date):
+	"""Query values for one person and period (the person under both names the queries use)."""
+	return {
+		"user": person, "employee": person,
+		"start_date": str(start_date), "end_date": str(end_date),
+		"start_dt": f"{start_date} 00:00:00", "end_dt": f"{end_date} 23:59:59",
+	}
+
+
 def validate_sql_args(**values):
 	"""Reject argument values that are not of their expected kind.
 
 	Several Productify queries put these values into SQL text, so anything that is not a
 	real date, an existing Employee/User/Project/DocType, an hour or a phone number is
-	refused before the query runs.
+	refused before the query runs. Only plain values are taken: text, a date for the date
+	arguments, a whole number for hours and phone numbers. Lists and objects are refused.
 	"""
+	from datetime import date as date_type
+
 	from frappe.utils import get_datetime, getdate
 
 	for name, value in values.items():
 		if value in (None, ""):
 			continue
+		allowed = (str, int)
+		if name in _DATE_ARGS or name == "call_datetime":
+			allowed = (str, date_type)  # a datetime is a date too
+		elif name in _PERSON_ARGS or name in ("project", "url_data"):
+			allowed = str
 		try:
-			if name in _DATE_ARGS:
+			if not isinstance(value, allowed):
+				ok = False
+			elif name in _DATE_ARGS:
 				getdate(value)
-				ok = bool(_re.match(r"^\d{4}-\d{2}-\d{2}$", str(value)[:10])) and "'" not in str(value)
+				ok = bool(_ISO_DATE.match(str(value)))
 			elif name == "call_datetime":
 				get_datetime(value)
-				ok = "'" not in str(value)
+				ok = "'" not in str(value) and "\\" not in str(value)
 			elif name in _PERSON_ARGS:
 				ok = value == "Administrator" or bool(employee_of(value)) or bool(frappe.db.exists("User", value))
 			elif name == "project":

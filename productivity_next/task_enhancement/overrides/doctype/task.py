@@ -9,6 +9,7 @@ from erpnext.projects.doctype.task.task import Task as _Task
 
 from productivity_next.task_enhancement.task_comments import clear_waiting_fields
 from frappe.model.workflow import set_workflow_state_on_action, WorkflowPermissionError, get_workflow, get_transitions
+from productivity_next.access import staff_only
 
 
 class Task(_Task):
@@ -544,6 +545,7 @@ class Task(_Task):
 
 	@frappe.whitelist()
 	def fetch_process_flow_steps(self):
+		staff_only()
 		return frappe.get_all(
 			"Process Flow Step",
 			filters={"parenttype": "Process Flow", "parent": self.process_flow},
@@ -553,6 +555,7 @@ class Task(_Task):
 
 	@frappe.whitelist()
 	def fetch_process_flow_checks(self):
+		staff_only()
 		return frappe.get_all(
 			"Process Flow Check",
 			filters={"parenttype": "Process Flow", "parent": self.process_flow},

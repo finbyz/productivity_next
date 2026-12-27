@@ -5,6 +5,7 @@ from frappe.utils import getdate, get_first_day, get_last_day, add_days
 from collections import defaultdict
 from frappe.utils import flt
 from productivity_next.access import check_employee_access, visible_employees
+from productivity_next.access import staff_only
 
 
 # Other apps (for example finbyz) can add Issue hours to this report. Each hook
@@ -1174,6 +1175,7 @@ def calculate_non_overlapping_hours(intervals):
 
 @frappe.whitelist()
 def calculate_total_working_hours(employee, from_date, to_date, daily_working_hours,saturday_working_hours):
+    staff_only()
     check_employee_access(employee, enforce=True)
     return get_total_working_hours(employee, from_date, to_date, daily_working_hours, saturday_working_hours)
 

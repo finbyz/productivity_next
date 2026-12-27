@@ -9,6 +9,7 @@ import frappe
 from frappe.utils import escape_html, nowdate
 
 from productivity_next.task_enhancement.task_comments import has_waiting_fields, is_waiting
+from productivity_next.access import staff_only
 
 
 TERMINAL_STATUSES = ("Completed", "Cancelled", "Closed")
@@ -319,6 +320,7 @@ def _notify_transition(employee_name, event_id, alert_date):
 @frappe.whitelist()
 def get_team_task_status():
 	"""Return cached Task IDs for the signed-in manager's direct reports only."""
+	staff_only()
 	if frappe.session.user == "Guest":
 		frappe.throw("Login required", frappe.PermissionError)
 	cache = frappe.cache()

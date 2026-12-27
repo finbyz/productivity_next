@@ -11,6 +11,7 @@ import frappe
 from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import cint, escape_html, get_fullname, getdate, now_datetime, nowdate
+from productivity_next.access import staff_only
 
 # A colleague is not a choice: the task is transferred to them and shows in Pending On (assignee)
 WAITING_ON = ("Client", "Another task", "Other")
@@ -80,6 +81,7 @@ def is_waiting(task):
 @frappe.whitelist(methods=["POST"])
 def set_waiting(task, waiting_on, reason, follow_up=None):
 	"""Mark the task as pending on the client, another task or something else."""
+	staff_only()
 	doc = _task(task, "write")
 	if waiting_on not in WAITING_ON:
 		frappe.throw(_("Choose who or what the task is pending on."), frappe.ValidationError)
@@ -109,6 +111,7 @@ def set_waiting(task, waiting_on, reason, follow_up=None):
 @frappe.whitelist(methods=["POST"])
 def clear_waiting(task, note=None):
 	"""The task is no longer pending on anyone; work can go on."""
+	staff_only()
 	doc = _task(task, "write")
 	if not has_waiting_fields() or not doc.get("waiting_on"):
 		return _flags(doc)
@@ -123,6 +126,7 @@ def clear_waiting(task, note=None):
 @frappe.whitelist(methods=["POST"])
 def transfer_task(task, assignee, note):
 	"""Change Pending On (Task.assignee) and keep the note on what is done and what is next."""
+	staff_only()
 	doc = _task(task, "write")
 	note = _text(note, _("Please write what is done and what is next."))
 	if doc.status in FINISHED:
@@ -142,6 +146,7 @@ def transfer_task(task, assignee, note):
 
 @frappe.whitelist(methods=["GET"])
 def get_comments(task):
+	staff_only()
 	doc = _task(task, "read")
 	return {
 		"comments": frappe.get_all(
@@ -158,6 +163,7 @@ def get_comments(task):
 @frappe.whitelist(methods=["POST"])
 def add_comment(task, content):
 	"""Anyone who can open the task can comment on it, as on the ERP form."""
+	staff_only()
 	doc = _task(task, "read")
 	content = _text(content, _("Please write a comment."))
 	name = _add_comment(doc, content)
@@ -169,6 +175,7 @@ def add_comment(task, content):
 def get_task_flags(tasks):
 	"""{task: {waiting_on, ..., comments}} for the listed tasks the user can read. All task
 	screens of the app use this one call, whatever report or method their list comes from."""
+	staff_only()
 	tasks = frappe.parse_json(tasks)
 	if not isinstance(tasks, list) or any(not isinstance(task, str) or not task for task in tasks):
 		frappe.throw(_("Tasks must be a list of Task IDs."), frappe.ValidationError)

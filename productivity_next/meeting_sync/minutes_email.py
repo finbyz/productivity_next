@@ -10,6 +10,7 @@ import frappe
 from frappe import _
 
 from productivity_next.meeting_sync.common import DEFAULT_DISCUSSIONS
+from productivity_next.access import staff_only
 
 
 def _normalized(text):
@@ -357,6 +358,7 @@ def get_mom_email_message(meeting_doc, sender, recipients=None):
 def get_mom_email(meeting_name, quiet=0):
 	"""Draft for e-mailing the MOM (the Discussion) from the Meeting form: all participants in
 	To, the sender's Reports To and that person's Reports To in CC."""
+	staff_only()
 	frappe.has_permission("Meeting", "read", meeting_name, throw=True)
 	meeting_doc = frappe.get_doc("Meeting", meeting_name)
 	if is_mom_empty(meeting_doc.get("discussion"), _placeholders(meeting_doc)):

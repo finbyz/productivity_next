@@ -12,6 +12,7 @@ from productivity_next.employee_numbers import (
     is_current_employee_number,
     number_holders,
 )
+from productivity_next.access import staff_only
 
 
 class EmployeeFincall(Document):
@@ -130,6 +131,7 @@ class EmployeeFincall(Document):
 def update_contact(
     client_no, update_client, is_primary_phone, is_primary_mobile_no, party_type, party
 ):
+    staff_only()
     frappe.has_permission("Contact", "write", update_client, throw=True)
     frappe.enqueue(
         enqueue_update_contact,
@@ -191,6 +193,7 @@ def create_contact(
     last_name=None,
     salutation=None,
 ):
+    staff_only()
     frappe.has_permission("Contact", "create", throw=True)
     frappe.enqueue(
         enqueue_create_contact,

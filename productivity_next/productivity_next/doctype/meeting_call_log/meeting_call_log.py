@@ -5,6 +5,7 @@ import frappe
 from frappe.model.document import Document
 
 from productivity_next.meeting_sync.common import GOOGLE_MEET, TEAMS
+from productivity_next.access import staff_only
 
 
 class MeetingCallLog(Document):
@@ -39,6 +40,7 @@ class MeetingCallLog(Document):
 @frappe.whitelist()
 def queue_fetch_transcript(docname):
 	"""Form button: fetch the transcript again from the call's provider."""
+	staff_only()
 	frappe.has_permission("Meeting Call Log", "write", docname, throw=True)
 	provider = frappe.db.get_value("Meeting Call Log", docname, "provider")
 	if provider == GOOGLE_MEET:

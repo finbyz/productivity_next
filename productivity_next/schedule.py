@@ -14,6 +14,7 @@ from .api import (
     set_application_checkin_checkout,
     set_application_idletime_checkin_checkout,
 )
+from productivity_next.access import staff_only
 
 
 def get_all_employee_status():
@@ -286,6 +287,7 @@ def schedule_comments():
 
 @frappe.whitelist()
 def create_productify_work_summary():
+    staff_only()
     from frappe.utils import nowdate, get_datetime, format_datetime,add_to_date, today, date_diff
     date = add_to_date(today(), days=-1)
     if frappe.db.exists('Productify Work Summary', {'date': date}):
@@ -430,6 +432,7 @@ def create_productify_work_summary():
 
 @frappe.whitelist()
 def create_productify_work_summary_today():
+    staff_only()
     from frappe.utils import today
     date = today()
     employees = frappe.get_all('List of User', fields=['employee'])
@@ -1949,6 +1952,7 @@ def parse_duration(duration):
     
 @frappe.whitelist()
 def get_defaults_productivity():
+    staff_only()
     result = frappe.db.sql("""
         SELECT 
             field,
