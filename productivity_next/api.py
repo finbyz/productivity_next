@@ -446,7 +446,7 @@ def update_user_auth_token(employee, purpose, date):
     ):
         username = data[0]
         token = get_bearer_token(
-            username, expires_in_days=1, purpose=purpose, date=date
+            username, expires_in_days=1, purpose=purpose  # from now; the date sent is ignored
         )
         return {
             "status": True,
