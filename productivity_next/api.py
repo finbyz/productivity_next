@@ -978,7 +978,9 @@ def create_fincall(
         LIMIT 1;
     """
 
-    phone_values = {"customer_no": customer_no, "customer_no_suffix": "%" + customer_no}
+    # % and _ in the number are plain characters, not wildcards
+    suffix = customer_no.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    phone_values = {"customer_no": customer_no, "customer_no_suffix": "%" + suffix}
     contact_details = frappe.db.sql(contact_query, phone_values, as_dict=True)
     if contact_details == []:
         contact_details = frappe.db.sql("""select name as link_name, 'Job Applicant' as link_doctype from `tabJob Applicant`
@@ -2223,6 +2225,7 @@ TASKS_DUE_AFTER_RANGE_DAYS = 5
 @frappe.whitelist()
 def get_tasks(assignee=None, start_date=None, end_date=None,filters=None):
     staff_only()
+    validate_sql_args(user=assignee)  # an existing login: "%" would match everyone's tasks
     check_employee_access(assignee)
     if filters:
         filters = frappe.parse_json(filters)
