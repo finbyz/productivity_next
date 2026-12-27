@@ -166,7 +166,10 @@ def bulk_set_call_projects(call_projects):
     call_projects = json.loads(call_projects) if isinstance(call_projects, str) else call_projects
     for row in call_projects:
         if row.get('project'):
-            frappe.db.set_value("Employee Fincall", row['name'], "project", row['project'])
+            call_employee = frappe.db.get_value("Employee Fincall", {"name": str(row['name'])}, "employee")
+            check_employee_access(call_employee or "?", enforce=True)
+            validate_sql_args(project=row['project'])
+            frappe.db.set_value("Employee Fincall", str(row['name']), "project", row['project'])
     frappe.db.commit()
     return True
 
