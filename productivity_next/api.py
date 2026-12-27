@@ -1875,13 +1875,14 @@ def calculate_total_distance(route):
 @frappe.whitelist()
 def ignore_location(latitude,longitude,user,description):
     staff_only()
-    check_employee_access(user, enforce=True)
+    check_employee_access(user or "?", enforce=True)
     doc = frappe.new_doc("Ignore Locations")
     doc.user = user
     doc.latitude = latitude
     doc.longitude = longitude
     doc.description = description
-    doc.save()
+    # Only System Manager has rights on this list; the check above decides
+    doc.save(ignore_permissions=True)
     return "Success"
 
 
