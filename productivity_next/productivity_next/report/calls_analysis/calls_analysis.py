@@ -4,6 +4,7 @@
 import frappe
 from frappe import _
 from frappe.utils import format_duration
+from productivity_next.access import employee_condition
 
 
 def execute(filters=None):
@@ -224,9 +225,8 @@ def _build_conditions(filters):
     conditions = ["date BETWEEN %(from_date)s AND %(to_date)s"]
     values = {"from_date": filters.from_date, "to_date": filters.to_date}
 
-    if filters.get("employee"):
-        conditions.append("employee = %(employee)s")
-        values["employee"] = filters.employee
+    if condition := employee_condition("employee", filters.get("employee"), values):
+        conditions.append(condition)
 
     return " AND ".join(conditions), values
 

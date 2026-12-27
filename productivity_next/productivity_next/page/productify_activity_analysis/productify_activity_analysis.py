@@ -203,7 +203,7 @@ def get_activity_chart_data(user = None,start_date=None, end_date=None):
 def work_intensity(user=None, start_date=None, end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user:
         return []
@@ -377,7 +377,7 @@ def overall_performance(employee=None, start_date=None, end_date=None):
 def overall_performance_timely(employee=None, date=None, hour=None):
     staff_only()
     validate_sql_args(employee=employee, date=date, hour=hour)
-    check_employee_access(employee)
+    check_employee_access(employee or "?", enforce=True)
     if not employee:
         return {
             "labels": [],
@@ -601,7 +601,7 @@ def _get_meeting_participants(meetings):
 def application_usage_time(user=None, start_date=None, end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user or user is None:
         return {
@@ -644,7 +644,7 @@ def application_usage_time(user=None, start_date=None, end_date=None):
 def web_browsing_time(user = None,start_date=None,end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user or user == None:
         return {
@@ -677,7 +677,7 @@ def web_browsing_time(user = None,start_date=None,end_date=None):
 def top_phone_calls(user=None, start_date=None, end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user:
         return {
@@ -768,7 +768,7 @@ def top_phone_calls(user=None, start_date=None, end_date=None):
 def type_of_calls(user = None,start_date=None,end_date=None):
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     if not user or user == None:
         return {
@@ -1037,7 +1037,7 @@ def hourly_calls_analysis(user, start_date=None, end_date=None):
     # SQL query to group by contact, client, or customer_no
     staff_only()
     validate_sql_args(user=user, start_date=start_date, end_date=end_date)
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     values = sql_values(user, start_date, end_date)
     data = frappe.db.sql("""
         select sum(duration) as total_count, calltype, hour(call_datetime) as hour
@@ -1123,7 +1123,7 @@ def top_document_analysis(user, start_date=None, end_date=None):
 @frappe.whitelist()
 def user_activity_images(user, start_date=None, end_date=None, offset=0):
     staff_only()
-    check_employee_access(user)
+    check_employee_access(user or "?", enforce=True)
     data = frappe.get_all("Screen Screenshot Log", filters={"employee": user,"time": ["BETWEEN", [parse(start_date, dayfirst=True), parse(end_date, dayfirst=True)]]}, order_by="time desc", group_by="time", fields=["screenshot", "time","active_app"])
     for i in data:
         i["time_"] = frappe.format(i["time"], "Datetime")
@@ -1153,130 +1153,6 @@ def get_project_enabled():
     project_value = doc.project
     return project_value
 
-def get_meetings(user, start_datetime, end_datetime):
-    meetings = frappe.db.sql("""
-        SELECT 
-            DATE(m.meeting_from) as date,
-            m.meeting_from as start_time,
-            m.meeting_to as end_time,
-            TIME_TO_SEC(TIMEDIFF(m.meeting_to, m.meeting_from)) as duration,
-            m.internal_meeting,
-            m.party_type,
-            m.party as client,
-            m.purpose,
-            m.discussion,
-            m.meeting_arranged_by,
-            m.latitude,
-            m.longitude,
-            GROUP_CONCAT(DISTINCT emp.employee_name) as company_representatives,
-            GROUP_CONCAT(DISTINCT c.name) as party_representatives
-        FROM `tabMeeting` m
-        LEFT JOIN `tabMeeting Company Representative` mcr ON mcr.parent = m.name
-        LEFT JOIN `tabEmployee` emp ON emp.name = mcr.employee
-        LEFT JOIN `tabMeeting Party Representative` mpr ON mpr.parent = m.name
-        LEFT JOIN `tabContact` c ON c.name = mpr.contact
-        WHERE 
-            m.meeting_from >= %(start_datetime)s
-            AND m.meeting_to <= %(end_datetime)s
-            AND m.docstatus = 1
-            AND EXISTS (
-                SELECT 1 FROM `tabMeeting Company Representative`
-                WHERE parent = m.name
-                AND employee = %(user)s
-            )
-        GROUP BY m.name, m.meeting_from, m.meeting_to, m.internal_meeting, 
-                 m.party_type, m.party, m.purpose, m.discussion, 
-                 m.meeting_arranged_by, m.latitude, m.longitude
-        ORDER BY m.meeting_from DESC
-    """, {
-        'start_datetime': start_datetime,
-        'end_datetime': end_datetime,
-        'user': user
-    }, as_dict=True)
-    
-    # Format meetings data
-    return [{
-        'type': 'meeting',
-        'start_time': m.start_time,
-        'end_time': m.end_time,
-        'date': m.date,
-        'duration': int(m.duration or 0),
-        'internal_meeting': m.internal_meeting,
-        'party_type': m.party_type,
-        'client': m.client,
-        'purpose': m.purpose,
-        'discussion': m.discussion,
-        'meeting_arranged_by': m.meeting_arranged_by,
-        'latitude': m.latitude,
-        'longitude': m.longitude,
-        'company_representatives': m.company_representatives,  # Added this field
-        'party_representatives': m.party_representatives      # Added this field
-    } for m in meetings]
-def get_location_logs(user, start_date, end_date):
-    logs = frappe.db.sql("""
-        SELECT 
-            date,
-            timestamp as start_time,
-            LEAD(timestamp) OVER (ORDER BY timestamp) as end_time,
-            is_moving,
-            is_stop,
-            coords_latitude as latitude,
-            coords_longitude as longitude,
-            heading
-        FROM `tabLocation History`
-        WHERE 
-            employee = %(user)s
-            AND DATE(time) BETWEEN %(start_date)s AND %(end_date)s
-        ORDER BY date, time
-    """, {
-        'user': user,
-        'start_date': start_date,
-        'end_date': end_date
-    }, as_dict=True)
-    
-    events = []
-    
-    for log in logs:
-        # If this is the last record, use the same time for end_time
-        if log.end_time is None:
-            log.end_time = log.start_time
-            
-        # Create location log event
-        location_event = {
-            'type': 'location_log',
-            'date': log.date,
-            'start_time': log.end_time,
-            'end_time': log.start_time,
-            'is_moving': not log.is_stop,
-            'is_stop': log.is_stop,
-            'latitude': log.latitude,
-            'longitude': log.longitude,
-            'heading': log.heading
-        }
-        
-        # Calculate duration for stop events
-        if log.is_stop:
-            try:
-                from datetime import datetime
-                if isinstance(log.start_time, str):
-                    start_time = datetime.strptime(log.start_time, '%Y-%m-%d %H:%M:%S')
-                else:
-                    start_time = log.start_time
-                    
-                if isinstance(log.end_time, str):
-                    end_time = datetime.strptime(log.end_time, '%Y-%m-%d %H:%M:%S')
-                else:
-                    end_time = log.end_time
-                
-                duration_minutes = int((end_time - start_time).total_seconds() / 60)
-                location_event['duration'] = duration_minutes
-            except Exception as e:
-                frappe.log_error(f"Error calculating duration: {str(e)}")
-                location_event['duration'] = 0
-        
-        events.append(location_event)
-    
-    return events
 @frappe.whitelist()
 def get_sales_person():
     staff_only()

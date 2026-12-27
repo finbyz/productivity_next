@@ -6,6 +6,7 @@ from datetime import date
 from collections import defaultdict
 from frappe import _
 from frappe.utils.data import format_duration
+from productivity_next.access import employee_condition
 
 
 def execute(filters=None):
@@ -105,9 +106,8 @@ def get_columns(filters):
 def get_data(filters):
     where = "date BETWEEN %(from_date)s AND %(to_date)s AND application_name IS NOT NULL AND application_name != ''"
     values = {"from_date": filters.from_date, "to_date": filters.to_date}
-    if filters.employee:
-        where += " AND employee = %(employee)s"
-        values["employee"] = filters.employee
+    if condition := employee_condition("employee", filters.employee, values):
+        where += f" AND {condition}"
 
     if filters.get("group_by_application_name"):
         sql = f"""SELECT application_name, SUM(duration) AS duration
@@ -133,18 +133,18 @@ def get_data(filters):
 
 
 def get_chart_data(filters):
-    data = frappe.db.sql("""
+    values = {"from_date": filters.from_date, "to_date": filters.to_date}
+    condition = employee_condition("employee", filters.employee, values)
+    condition = f"and {condition}" if condition else ""
+    data = frappe.db.sql(f"""
         SELECT application_name, date, count(*) as application_count
         FROM `tabApplication Usage log`
-		where date between %(from_date)s and %(to_date)s and application_name is not null and application_name != ''
+		where date between %(from_date)s and %(to_date)s and application_name is not null and application_name != '' {condition}
         GROUP BY application_name
 		ORDER BY application_count desc
 		Limit 10
         """,
-        {
-            "from_date": filters.from_date,
-            "to_date": filters.to_date,
-        },
+        values,
         as_dict=True,
         )
     labels = [x["application_name"] for x in data]

@@ -83,6 +83,44 @@ class TestEmployeeAccess(TestCase):
 				access.check_employee_access("EMP-2", enforce=True)
 
 
+class TestEmployeeLogs(TestCase):
+	def test_list_condition(self):
+		with session("staff@example.com", "System User", visible={"EMP-1"}):
+			access.frappe.db.escape = lambda value: f"'{value}'"
+			self.assertEqual(
+				access.log_query_conditions(doctype="Employee Idle Time"),
+				"`tabEmployee Idle Time`.`employee` in ('EMP-1')",
+			)
+			self.assertEqual(access.log_query_conditions(doctype="Task"), "")
+		with session("boss@example.com", "System User", visible=None):
+			self.assertEqual(access.log_query_conditions(doctype="Employee Idle Time"), "")
+		with session("client@example.com", "Website User", visible=set()):
+			self.assertEqual(access.log_query_conditions(doctype="Screen Screenshot Log"), "")
+
+	def test_record(self):
+		new = MagicMock(is_new=lambda: True)
+		with session("staff@example.com", "System User", visible={"EMP-1"}):
+			new.get = {"employee": "EMP-1"}.get
+			self.assertTrue(access.log_has_permission(new))
+			new.get = {"employee": "EMP-2"}.get
+			self.assertFalse(access.log_has_permission(new))
+
+	def test_every_log_is_hooked(self):
+		from productivity_next import hooks
+
+		for doctype in access.EMPLOYEE_LOGS:
+			self.assertEqual(hooks.permission_query_conditions[doctype], "productivity_next.access.log_query_conditions")
+			self.assertEqual(hooks.has_permission[doctype], "productivity_next.access.log_has_permission")
+
+	def test_report_condition(self):
+		with session("staff@example.com", "System User", visible={"EMP-1"}):
+			values = {}
+			self.assertEqual(access.employee_condition("employee", None, values), "employee in %(visible_employees)s")
+			self.assertEqual(values, {"visible_employees": ("EMP-1",)})
+			with self.assertRaises(frappe.PermissionError):
+				access.employee_condition("employee", "EMP-2", {})
+
+
 class TestSqlArgs(TestCase):
 	def check(self, **values):
 		with session("staff@example.com", "System User"):

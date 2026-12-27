@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 import frappe
+from productivity_next.access import employee_condition
 from frappe import _
 from datetime import datetime, timedelta
 
@@ -52,6 +53,7 @@ def get_columns():
     ]
 
 def get_data(filters):
+    filters = frappe._dict(filters or {})
     conditions = get_conditions(filters)
     
     # Query to fetch application usage logs grouped by task
@@ -93,8 +95,8 @@ def get_conditions(filters):
     if filters.get("to_date"):
         conditions.append("aul.date <= %(to_date)s")
         
-    if filters.get("employee"):
-        conditions.append("aul.employee = %(employee)s")
+    if condition := employee_condition("aul.employee", filters.get("employee"), filters):
+        conditions.append(condition)
         
     if filters.get("project"):
         conditions.append("aul.project = %(project)s")

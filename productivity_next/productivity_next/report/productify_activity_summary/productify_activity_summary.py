@@ -388,8 +388,8 @@ def user_analysis_data(start_date=None, end_date=None, filters=None):
     staff_only()
     validate_sql_args(start_date=start_date, end_date=end_date)
     filters = (frappe.parse_json(filters) if isinstance(filters, str) else filters) or {}
-    # no employee = everyone's hours: staff outside that right are only logged
-    check_employee_access(filters.get("employee") or "*")
+    # no employee = everyone's hours
+    check_employee_access(filters.get("employee") or "*", enforce=True)
     validate_sql_args(employee=filters.get("employee"))
     values = sql_values(filters.get("employee"), start_date, end_date)
     employee_condition = ""

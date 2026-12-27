@@ -2420,9 +2420,9 @@ _rawData.flight.data = _rawData.flight.data.map(item => {
 		data.url_full_data.forEach(app => {
 			wholedata += `
 				<tr>
-					<td style="color:#00A6E0 !important;"><b><a href="#" style="text-decoration:none !important;color:#00A6E0 !important;" class="url-link" data-url="${app.domain}">${app.domain}</a></b></td>
+					<td style="color:#00A6E0 !important;"><b><a href="#" style="text-decoration:none !important;color:#00A6E0 !important;" class="url-link" data-url="${frappe.utils.escape_html(app.domain || '')}">${frappe.utils.escape_html(app.domain || '')}</a></b></td>
 					<td style="color:#62BA46"><b>${app.count}</b></td>
-					<td style="color:#62BA46"><b>${app.application_name}</b></td>
+					<td style="color:#62BA46"><b>${frappe.utils.escape_html(app.application_name || '')}</b></td>
 					<td style="color:#FF4001">${this.convertSecondsToTime_(app.total_duration)} H</td>
 				</tr>`;
 		});
@@ -2505,8 +2505,8 @@ _rawData.flight.data = _rawData.flight.data.map(item => {
 					data.forEach(app => {
 						displayContent += `
 						<tr>
-							<td title="${app.application_title}"><span style="color:#00A6E0;"><b>${app.application_title}</b></span></td>
-							<td title="${app.url}"><a href="${app.url}" target="_blank"><span style="color:#00A6E0;"><b>${app.url}</b></span></a></td>
+							<td title="${frappe.utils.escape_html(app.application_title || '')}"><span style="color:#00A6E0;"><b>${frappe.utils.escape_html(app.application_title || '')}</b></span></td>
+							<td title="${frappe.utils.escape_html(app.url || '')}"><a href="${/^https?:/i.test(app.url || '') ? frappe.utils.escape_html(app.url) : '#'}" target="_blank" rel="noopener"><span style="color:#00A6E0;"><b>${frappe.utils.escape_html(app.url || '')}</b></span></a></td>
 							<td><span style="color:#FF4001;">${convertSecondsToTime_(app.duration)} H</span></td>
 							<td><span style="color:#62BA46;"><b>${app.count}</b></span></td>
 						</tr>`;
@@ -3098,7 +3098,7 @@ _rawData.flight.data = _rawData.flight.data.map(item => {
 								const imgElement = `
 									<div class="col-md-3">
 										<div style="display: flex; justify-content: center; align-items: center; height: 160px;">
-											<img src="${image.screenshot}" title="${image.time_}" data-active-app="${image.active_app}" alt="User Activity Image" style="max-width: 100%; max-height: 100%; object-fit: contain;" class="clickable-image">
+											<img src="${frappe.utils.escape_html(image.screenshot || '')}" title="${image.time_}" data-active-app="${frappe.utils.escape_html(image.active_app || '')}" alt="User Activity Image" style="max-width: 100%; max-height: 100%; object-fit: contain;" class="clickable-image">
 										</div>
 										<p style="text-align: center;"><b>${slotTimeString}</b></p>
 									</div>`;
@@ -3141,7 +3141,7 @@ _rawData.flight.data = _rawData.flight.data.map(item => {
 		function showImageDialog(imgSrc, activeApp) {
 			// Create and show the Frappe dialog
 			let dialog = new frappe.ui.Dialog({
-				title: activeApp || 'Unknown App', // Set the title dynamically
+				title: frappe.utils.escape_html(String(activeApp || 'Unknown App')), // Set the title dynamically
 				fields: [
 					{
 						fieldtype: 'HTML',
@@ -3150,7 +3150,7 @@ _rawData.flight.data = _rawData.flight.data.map(item => {
 						options: `
 							<div class="frappe-card custom-card">
 								<div class="modal-body">
-									<img id="zoomedImg" src="${imgSrc}" class="img-fluid" style="width: 100%; height: auto; object-fit: contain;">
+									<img id="zoomedImg" src="${frappe.utils.escape_html(imgSrc || '')}" class="img-fluid" style="width: 100%; height: auto; object-fit: contain;">
 								</div>
 							</div>`
 					}

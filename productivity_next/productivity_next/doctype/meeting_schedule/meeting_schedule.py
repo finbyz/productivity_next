@@ -244,7 +244,7 @@ def set_address_details(out, party, party_type):
 	out[billing_address_field] = get_default_address(party_type, party.name)
 	
 	# address display
-	out.address_display = get_address_display(out[billing_address_field])
+	out.address_display = render_address(out[billing_address_field], False)
 
 def set_contact_details(out, party, party_type, ignore_permissions=False):
 
@@ -300,6 +300,6 @@ def set_other_values(out, party, party_type):
 @frappe.whitelist()
 def get_address_display(address_dict: dict | str | None) -> str | None:
 	staff_only()
-	return render_address(address_dict, False)
+	return render_address(address_dict)
 
 

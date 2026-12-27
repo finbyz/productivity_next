@@ -86,6 +86,43 @@ def _endpoint():
 	return path.rsplit("/", 1)[-1] or "?"
 
 
+# Activity records of one employee each, hooked in hooks.py: the standard list, form, REST and AI
+# tools follow the same rule as this app's own methods. User Permissions alone are not enough: a
+# site can switch them off for one field ("Ignore User Permissions" on Employee Idle Time).
+EMPLOYEE_LOGS = (
+	"Application Usage log", "Screen Screenshot Log", "URL Access Log", "Employee Idle Time",
+	"Work Intensity", "Application Checkin Checkout", "Location History", "Employee Fincall",
+	"Productify Work Summary", "Working Hours Exception", "Productify Error Log", "Productify API Log",
+)
+
+
+def log_query_conditions(user=None, doctype=None):
+	"""Lists of EMPLOYEE_LOGS show the employees the user may see. Client logins are left to
+	their role permissions (the Customer role may read screenshots of its own project)."""
+	user = user or frappe.session.user
+	if doctype not in EMPLOYEE_LOGS or not is_staff(user):
+		return ""
+	visible = visible_employees(user)
+	if visible is None:
+		return ""
+	names = ", ".join(frappe.db.escape(name) for name in sorted(visible)) or "''"
+	return f"`tab{doctype}`.`employee` in ({names})"
+
+
+def log_has_permission(doc, ptype=None, user=None, debug=False):
+	"""Same rule for one record: the employee on it now and, when it is being changed, the saved one."""
+	user = user or frappe.session.user
+	if not is_staff(user):
+		return True
+	visible = visible_employees(user)
+	if visible is None:
+		return True
+	employees = {doc.get("employee")}
+	if doc.get("name") and not doc.is_new():
+		employees.add(frappe.db.get_value(doc.doctype, doc.name, "employee"))
+	return all(employee in visible for employee in employees if employee)
+
+
 def note_refusal(reason, *targets, enforce=False):
 	"""Write a refused call to logs/productify_access.log and, when enforced, refuse it."""
 	# Frappe sets these loggers to ERROR level, so write at that level
@@ -131,6 +168,20 @@ def check_employee_access(*targets, enforce=False, guest_ok=False):
 		enforce = True
 	note_refusal(reason, *targets, enforce=enforce)
 	return False
+
+
+def employee_condition(column, employee, values):
+	"""SQL condition for a report: the asked employee (refused outside the team), else everyone
+	the caller may see. Adds its values to `values`; "" when there is nothing to limit."""
+	if employee:
+		check_employee_access(employee, enforce=True)
+		values["employee"] = employee
+		return f"{column} = %(employee)s"
+	visible = visible_employees()
+	if visible is None:
+		return ""
+	values["visible_employees"] = tuple(sorted(visible)) or ("",)
+	return f"{column} in %(visible_employees)s"
 
 
 import re as _re

@@ -10,102 +10,17 @@ import traceback
 from productivity_next.activity_time import APPLICATION, CALL, MEETING, allocate
 
 import requests
-from .api import (
-    set_application_checkin_checkout,
-    set_application_idletime_checkin_checkout,
-)
 from productivity_next.access import staff_only
 
 
-def get_all_employee_status():
-    all_logs = frappe.db.get_list(
-        "Application Checkin Checkout",
-        filters={"time": ["Between", [nowdate(), nowdate()]]},
-        fields=["employee", "status", "time"],
-        order_by="creation asc",
-    )
-
-    employe_map = {}
-
-    for row in all_logs:
-        employe_map[row.employee] = row
-
-    return [row for row in employe_map.values() if row.status == "In"]
 
 
-def get_last_activity_time_of_user(employee, time):
-    screen_shot_log_time = frappe.db.sql(
-        """SELECT MAX(datetime) AS time FROM `tabScreen Screenshot Log`
-           WHERE employee = %(employee)s AND datetime >= %(time)s""",
-        {"employee": employee, "time": time}, as_dict=True,
-    )
-    application_usage_log_time = frappe.db.get_all(
-        "Application Usage log",
-        filters={"date": nowdate(), "employee": employee, "to_time": [">=", time]},
-        fields=["to_time as time"],
-        order_by="creation desc",
-        limit=1,
-    )
-
-    times = [time]
-    if screen_shot_log_time and screen_shot_log_time[0]["time"]:
-        times.append(screen_shot_log_time[0]["time"])
-
-    if application_usage_log_time and application_usage_log_time[0]["time"]:
-        times.append(application_usage_log_time[0]["time"])
-    return max(times)
 
 
-def get_time_difference(current_time):
-    data = get_all_employee_status()
-
-    for row in data:
-        row["last_activity_time"] = get_datetime(
-            get_last_activity_time_of_user(row.employee, row.time)
-        )
-        row["time_difference"] = current_time - row["last_activity_time"]
-
-    return data
 
 
-def checkout_inactive_users():
-    current_time = get_datetime().replace(microsecond=0)
-    data = get_time_difference(current_time)
-
-    for row in data:
-        if row.time_difference > timedelta(minutes=10):
-            if user := frappe.db.get_value("Employee", row.employee, "user_id"):
-                set_application_checkin_checkout(
-                    row.employee, "Out", current_time, 1, user
-                )
-                set_application_idletime_checkin_checkout(
-                    row.employee, "end", current_time, 1, user
-                )
-                for obt in frappe.db.get_all(
-                    "OAuth Bearer Token",
-                    {"user": user, "purpose": "productivity_desktop"},
-                ):
-                    frappe.delete_doc(
-                        "OAuth Bearer Token", obt.name, ignore_permissions=True
-                    )
 
 
-def delete_older_screenshots():
-    delete_files_before = (
-        frappe.db.get_single_value(
-            "Application Log Settings", "delete_files_before_days"
-        )
-        or 15
-    )
-    current_date = get_datetime().replace(microsecond=0, hour=0, minute=0, second=0)
-    to_datetime = current_date - timedelta(days=delete_files_before)
-
-    screenshot_logs = frappe.db.get_all(
-        "Screen Screenshot Log", filters={"creation": ["<", to_datetime]}, pluck="name"
-    )
-
-    for row in screenshot_logs:
-        frappe.delete_doc("Screen Screenshot Log", row)
 
 
 def bg_employee_log_generation():
@@ -192,7 +107,8 @@ def create_employee_log(fincall_log):
             print(fincall_log.customer_no)
             # Try to get contact details
 
-            contact_query = f"""
+            phone_values = {"customer_no": fincall_log.customer_no, "suffix": f"%{fincall_log.customer_no}"}
+            contact_query = """
                 SELECT 
                     c.name, 
                     dl.link_doctype, 
@@ -207,9 +123,9 @@ def create_employee_log(fincall_log):
                     ON dl.parent = c.name 
                 WHERE 
                     LENGTH(cp.phone) >= 10 
-                    AND (cp.phone = '{fincall_log.customer_no}' 
-                    OR cp.phone LIKE '%{fincall_log.customer_no}' 
-                    OR '{fincall_log.customer_no}' LIKE CONCAT("%", cp.phone))
+                    AND (cp.phone = %(customer_no)s 
+                    OR cp.phone LIKE %(suffix)s 
+                    OR %(customer_no)s LIKE CONCAT("%%", cp.phone))
                 ORDER BY 
                     CASE dl.link_doctype
                         WHEN 'Employee' THEN 1
@@ -221,14 +137,14 @@ def create_employee_log(fincall_log):
                 LIMIT 1;
             """
 
-            contact_details = frappe.db.sql(contact_query, as_dict=True)
+            contact_details = frappe.db.sql(contact_query, phone_values, as_dict=True)
             if contact_details == []:
-                contact_details = frappe.db.sql(f"""select name as link_name, 'Job Applicant' as link_doctype from `tabJob Applicant`
+                contact_details = frappe.db.sql("""select name as link_name, 'Job Applicant' as link_doctype from `tabJob Applicant`
                                                 WHERE 
                                                     LENGTH(mobile_number) >= 10 
-                                                    AND (mobile_number = '{fincall_log.customer_no}' 
-                                                    OR mobile_number LIKE '%{fincall_log.customer_no}' 
-                                                    OR '{fincall_log.customer_no}' LIKE CONCAT("%", mobile_number))""", as_dict=True)
+                                                    AND (mobile_number = %(customer_no)s 
+                                                    OR mobile_number LIKE %(suffix)s 
+                                                    OR %(customer_no)s LIKE CONCAT("%%", mobile_number))""", phone_values, as_dict=True)
             if contact_details and contact_details[0].get("link_doctype", "") and contact_details[0].get("link_name", ""):
                 contact = contact_details[0]
                 ec_doc.link_to = contact.get("link_doctype", "")
@@ -288,6 +204,7 @@ def schedule_comments():
 @frappe.whitelist()
 def create_productify_work_summary():
     staff_only()
+    frappe.only_for("System Manager")
     from frappe.utils import nowdate, get_datetime, format_datetime,add_to_date, today, date_diff
     date = add_to_date(today(), days=-1)
     if frappe.db.exists('Productify Work Summary', {'date': date}):
@@ -433,6 +350,7 @@ def create_productify_work_summary():
 @frappe.whitelist()
 def create_productify_work_summary_today():
     staff_only()
+    frappe.only_for("System Manager")
     from frappe.utils import today
     date = today()
     employees = frappe.get_all('List of User', fields=['employee'])
@@ -1595,132 +1513,7 @@ def create_timesheet_logs(date=None):
     print(f"Total employees processed: {len(employees)}")
     print(f"Total timesheets created: {created_count}")
 
-def generate_daily_timesheets():
-    """Generate timesheets for all employees based on application usage logs, meetings, and calls"""
-    yesterday = frappe.utils.add_days(frappe.utils.today(), -1)
-    today = frappe.utils.today()
-    print(f"\n=== Starting Timesheet Generation for date Today: {today} ===")
-    
-    # Get all employees from List of User
-    employees = frappe.db.sql("""
-        SELECT employee, employee_name 
-        FROM `tabList of User`
-        WHERE employee IS NOT NULL
-    """, as_dict=True)
-    
-    print(f"Found {len(employees)} employees to process")
-    
-    for emp in employees:
-        print(f"\nProcessing employee: {emp.employee} ({emp.employee_name})")
-        try:
-            # Get all activities for the employee
-            activities = get_employee_activities(emp.employee, yesterday)
-            print(f"Found {len(activities)} total activities for {emp.employee}")
-            
-            # Create timesheet if activities exist
-            if activities:
-                print(f"Creating timesheet for {emp.employee}")
-                create_timesheet(emp.employee, yesterday, activities)
-            else:
-                print(f"No activities found for {emp.employee}, skipping timesheet creation")
-                
-        except Exception as e:
-            print(f"ERROR processing {emp.employee}: {str(e)}")
-            frappe.log_error(
-                title=f"Timesheet Generation Error - {emp.employee}",
-                message=str(e)
-            )
 
-def get_employee_activities(employee, date):
-    """Get all activities for an employee on a given date"""
-    activities = []
-    print(f"\nGetting activities for {employee} on {date}")
-    
-    # Get calls (highest priority)
-    calls = frappe.db.sql("""
-        SELECT 
-            name as call_id,
-            call_datetime as from_time,
-            ADDTIME(call_datetime, SEC_TO_TIME(duration)) as to_time,
-            project, task, issue,
-            'Call' as activity_type,
-            1 as priority
-        FROM `tabEmployee Fincall`
-        WHERE 
-            employee = %s 
-            AND DATE(call_datetime) = %s
-            AND (project IS NOT NULL OR task IS NOT NULL OR issue IS NOT NULL)
-    """, (employee, date), as_dict=True)
-    print(f"Found {len(calls)} calls with tasks/projects")
-    activities.extend(calls)
-    
-    # Get meetings (medium priority)
-    meetings = frappe.db.sql("""
-        SELECT 
-            m.name as meeting_id,
-            m.meeting_from as from_time,
-            m.meeting_to as to_time,
-            m.project, m.task, m.issue,
-            'Meeting' as activity_type,
-            2 as priority
-        FROM `tabMeeting` m
-        JOIN `tabMeeting Company Representative` mcr ON m.name = mcr.parent
-        WHERE 
-            mcr.employee = %s
-            AND DATE(m.meeting_from) = %s
-            AND m.docstatus = 1
-            AND (m.project IS NOT NULL OR m.task IS NOT NULL OR issue IS NOT NULL)
-    """, (employee, date), as_dict=True)
-    print(f"Found {len(meetings)} meetings with tasks/projects")
-    activities.extend(meetings)
-    
-    # Get application logs (lowest priority)
-    app_logs = frappe.db.sql("""
-        SELECT 
-            from_time,
-            to_time,
-            project, task, issue,
-            'Application' as activity_type,
-            3 as priority
-        FROM `tabApplication Usage log`
-        WHERE 
-            employee = %s 
-            AND date = %s
-            AND (project IS NOT NULL OR task IS NOT NULL OR issue IS NOT NULL)
-        ORDER BY from_time
-    """, (employee, date), as_dict=True)
-    print(f"Found {len(app_logs)} application logs with tasks/projects")
-    
-    # Combine consecutive application logs with same project/task/issue
-    combined_app_logs = []
-    if app_logs:
-        current_log = app_logs[0].copy()
-        for next_log in app_logs[1:]:
-            current_end = get_datetime(current_log['to_time'])
-            next_start = get_datetime(next_log['from_time'])
-            time_gap = (next_start - current_end).total_seconds()
-            
-            # Check if logs have same project/task/issue and are within 60 seconds of each other
-            if (time_gap <= 60 and 
-                current_log.get('project') == next_log.get('project') and
-                current_log.get('task') == next_log.get('task') and
-                current_log.get('issue') == next_log.get('issue')):
-                # Extend current log
-                current_log['to_time'] = next_log['to_time']
-            else:
-                combined_app_logs.append(current_log)
-                current_log = next_log.copy()
-        combined_app_logs.append(current_log)
-    
-    activities.extend(combined_app_logs)
-    
-    # Sort by time and priority
-    activities.sort(key=lambda x: (x['from_time'], x['priority']))
-    print(f"Total activities before overlap resolution: {len(activities)}")
-    
-    resolved = resolve_overlaps(activities)
-    print(f"Total activities after overlap resolution: {len(resolved)}")
-    return resolved
 
 def resolve_overlaps(activities):
     """Resolve overlapping time periods based on priority"""
@@ -1811,144 +1604,7 @@ def get_activity_description(activity):
 
     return "\n".join(description_parts)
 
-def create_timesheet(employee, date, activities):
-    """Create timesheet from activities"""
-    print(f"\nCreating timesheet for {employee} on {date}")
-    
-    # Check for existing timesheet
-    existing_timesheet = frappe.db.get_value(
-        "Timesheet",
-        {
-            "employee": employee,
-            "start_date": date,
-            "is_created_by_productify": 1,
-            "docstatus": 0
-        },
-        "name"
-    )
-    
-    if existing_timesheet:
-        print(f"Found existing timesheet: {existing_timesheet}")
-        timesheet = frappe.get_doc("Timesheet", existing_timesheet)
-        timesheet.time_logs = []  # Clear existing logs
-    else:
-        print("Creating new timesheet")
-        timesheet = frappe.new_doc("Timesheet")
-        timesheet.employee = employee
-        timesheet.start_date = date
-        timesheet.end_date = date
-        timesheet.is_created_by_productify = 1
-    
-    print("\nProcessing activities for timesheet:")
-    
-    # Group activities by project/task/issue
-    activity_groups = {}
-    for activity in activities:
-        key = (
-            activity.get('project'),
-            activity.get('task'),
-            activity.get('issue'),
-            activity.get('activity_type')
-        )
-        if key not in activity_groups:
-            activity_groups[key] = []
-        activity_groups[key].append(activity)
-    
-    # Process each group of activities
-    for (project, task, issue, activity_type), group in activity_groups.items():
-        current_activity = None
-        
-        for activity in sorted(group, key=lambda x: x['from_time']):
-            from_time = get_datetime(activity['from_time'])
-            to_time = get_datetime(activity['to_time'])
-            
-            # Validate time range
-            if from_time.date() != get_datetime(date).date() or to_time.date() != get_datetime(date).date():
-                print(f"Skipping activity outside date range: {from_time} - {to_time}")
-                continue
-                
-            if not current_activity:
-                current_activity = activity.copy()
-                continue
-            
-            current_end = get_datetime(current_activity['to_time'])
-            time_gap = (from_time - current_end).total_seconds()
-            
-            # If activities are close enough, merge them
-            if time_gap <= 30:  # 5 minutes gap threshold
-                current_activity['to_time'] = to_time
-            else:
-                # Add current activity to timesheet and start new one
-                hours = frappe.utils.time_diff_in_hours(
-                    get_datetime(current_activity['to_time']),
-                    get_datetime(current_activity['from_time'])
-                )
-                description = get_activity_description(current_activity) 
-                if hours > 0:
-                    timesheet.append("time_logs", {
-                        "activity_type": activity_type,
-                        "from_time": current_activity['from_time'],
-                        "to_time": current_activity['to_time'],
-                        "hours": hours,
-                        "project": project,
-                        "task": task,
-                        "issue": issue,
-                        "billable": 1 if project else 0,
-                        "description": description
-                    })
-                current_activity = activity.copy()
-               
-        # Add final activity from the group
-        if current_activity:
-            hours = frappe.utils.time_diff_in_hours(
-                get_datetime(current_activity['to_time']),
-                get_datetime(current_activity['from_time'])
-            )
-            
-            if hours > 0:
-                timesheet.append("time_logs", {
-                    "activity_type": activity_type,
-                    "from_time": current_activity['from_time'],
-                    "to_time": current_activity['to_time'],
-                    "hours": hours,
-                    "project": project,
-                    "task": task,
-                    "issue": issue,
-                    "billable": 1 if project else 0,
-                    "description": description
-                })
-    
-    # Sort time logs by start time
-    if timesheet.time_logs:
-        timesheet.time_logs.sort(key=lambda x: x.from_time)
-        
-        # Validate no overlaps in final timesheet
-        for i in range(len(timesheet.time_logs) - 1):
-            current = timesheet.time_logs[i]
-            next_log = timesheet.time_logs[i + 1]
-            if current.to_time > next_log.from_time:
-                current.to_time = next_log.from_time
-                current.hours = frappe.utils.time_diff_in_hours(current.to_time, current.from_time)
-        
-        print(f"Saving timesheet with {len(timesheet.time_logs)} entries")
-        try:
-            timesheet.save(ignore_permissions=True)
-            print("Timesheet saved successfully")
-        except Exception as e:
-            print(f"ERROR saving timesheet: {str(e)}")
-            raise
-    else:
-        print("No time logs to save, skipping timesheet creation")
 
-def parse_duration(duration):
-    """Parse duration string into seconds"""
-    try:
-        if not duration:
-            return None
-        hours, minutes, seconds = map(int, duration.split(':'))
-        return hours * 3600 + minutes * 60 + seconds
-    except:
-        return None
     
 @frappe.whitelist()
 def get_defaults_productivity():

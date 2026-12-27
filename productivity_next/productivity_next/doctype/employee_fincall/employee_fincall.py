@@ -116,7 +116,8 @@ class EmployeeFincall(Document):
 
     def before_save(self):
         comment = self.get_comment()
-        if not comment:
+        # Only this call's own note (written by schedule_comments): `comment` can be set by the user
+        if not comment or comment.comment_type != "Info" or self.name not in (comment.content or ""):
             return
 
         if self.call_outcome:

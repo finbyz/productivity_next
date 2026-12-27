@@ -5,8 +5,11 @@ import frappe
 from frappe.model.document import Document
 from datetime import datetime
 
+from productivity_next.access import check_employee_access
+
 class UpdateProjectInUserActivity(Document):
     def validate(self):
+        check_employee_access(self.employee or "?", enforce=True)
         if not self.project or self.project == "":
             self.project = None
         
