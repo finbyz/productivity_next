@@ -11,7 +11,6 @@ from frappe.desk.form import assign_to
 from frappe.desk.form.assign_to import get, notify_assignment
 from frappe.model.mapper import get_mapped_doc
 from frappe.query_builder import DocType, Order
-from frappe.share import notify_assignment
 from frappe.utils import (
     add_days,
     cint,
@@ -2465,8 +2464,8 @@ def get_task_tree_time(employee, tasks, from_date, to_date):
 def complete_todo(doctype, name, todo=None, assign_to=None, status="Completed", ignore_permissions=False):
 
     staff_only()
-    if not ignore_permissions:
-        frappe.get_doc(doctype, name).check_permission()
+    # ignore_permissions stays in the signature for old callers, but a browser cannot switch checks off
+    frappe.get_doc(doctype, name).check_permission()
     try:
         if not todo:
             todo = frappe.db.get_value(
@@ -2480,8 +2479,10 @@ def complete_todo(doctype, name, todo=None, assign_to=None, status="Completed", 
             )
         if todo:
             todo = frappe.get_doc("ToDo", todo)
+            if (todo.reference_type, todo.reference_name) != (doctype, name):
+                frappe.throw(_("This To Do belongs to another document."), frappe.PermissionError)
             todo.status = status
-            todo.save(ignore_permissions=True)
+            todo.save()
 
             notify_assignment(todo.assigned_by, todo.allocated_to, todo.reference_type, todo.reference_name)
     except frappe.DoesNotExistError:
