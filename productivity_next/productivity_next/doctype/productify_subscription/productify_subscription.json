@@ -9,6 +9,7 @@
   "status",
   "valid_upto",
   "fincall",
+  "link_calls_first_to",
   "application_usage",
   "sales_person",
   "project",
@@ -58,6 +59,15 @@
    "fieldname": "fincall",
    "fieldtype": "Check",
    "label": "Fincall"
+  },
+  {
+   "default": "Customer",
+   "depends_on": "fincall",
+   "description": "When the caller's Contact is linked to both a Customer and a Lead, the call is linked to this one. Used for new calls and when a Contact is saved; changing it does not re-link other calls.",
+   "fieldname": "link_calls_first_to",
+   "fieldtype": "Select",
+   "label": "Link Calls First To",
+   "options": "Customer\nLead"
   },
   {
    "default": "0",
@@ -221,7 +231,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2025-04-09 16:34:34.023897",
+ "modified": "2026-12-24 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Productivity Next",
  "name": "Productify Subscription",

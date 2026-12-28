@@ -32,6 +32,7 @@ from pypika.terms import Case
 import pytz
 from redis.exceptions import LockError, RedisError
 import requests
+from productivity_next.call_link import party_order_sql
 from werkzeug import Response
 
 from productivity_next.utils.auth import get_bearer_token, update_expiry_time
@@ -803,6 +804,9 @@ def send_user_list(user_list):
     productify_subscription = frappe.get_doc("Productify Subscription", organization_name)
     payload = json.dumps({"users": user_list, "erpnext_url": frappe.utils.get_url()})
     users = json.loads(user_list)
+    report_choice = {
+        row.employee: row.send_productivity_report for row in productify_subscription.list_of_users
+    }
     productify_subscription.list_of_users = []
     for user in users:
         productify_subscription.append(
@@ -813,6 +817,7 @@ def send_user_list(user_list):
                 "application_usage": user.get("application_usage"),
                 "sales_person": user.get("sales_person"),
                 "disable_stop_button": 1,
+                "send_productivity_report": report_choice.get(user.get("name"), 1),
             },
         )
     productify_subscription.save(ignore_permissions=True)
@@ -968,15 +973,10 @@ def create_fincall(
             OR cp.phone LIKE %(customer_no_suffix)s 
             OR %(customer_no)s LIKE CONCAT("%%", cp.phone))
         ORDER BY 
-            CASE dl.link_doctype
-                WHEN 'Employee' THEN 1
-                WHEN 'Customer' THEN 2
-                WHEN 'Lead' THEN 3
-                ELSE 4
-            END,
+            {party_order},
             c.modified DESC
         LIMIT 1;
-    """
+    """.replace("{party_order}", party_order_sql())  # Customer or Lead first, as set in Productify Subscription
 
     # % and _ in the number are plain characters, not wildcards
     suffix = customer_no.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

@@ -79,24 +79,10 @@ def update_contacts(contacts, phone_nos, links):
 
     client_no_tuple = tuple(client_no)
 
-    # Determine the highest priority link_doctype
-    link_doctype = None
-    link_name = None
-    for link in links:
-        if link.link_doctype == "Customer":
-            link_doctype = "Customer"
-            link_name = link.link_name
-            break
-    if not link_doctype:
-        for link in links:
-            if link.link_doctype == "Lead":
-                link_doctype = "Lead"
-                link_name = link.link_name
-                break
-    if not link_doctype and links:
-        link_doctype = links[0].link_doctype
-        link_name = links[0].link_name
-    
+    # Customer or Lead first, as set in Productify Subscription > Link Calls First To
+    from productivity_next.call_link import pick_party_link
+    link_doctype, link_name = pick_party_link(links)
+
     if not links:
         return
 
