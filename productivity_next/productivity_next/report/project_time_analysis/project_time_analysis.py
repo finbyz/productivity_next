@@ -292,7 +292,9 @@ def get_columns(filters):
     return columns
 
 
-def get_data(filters, only=None, see_all=False):
+def get_data(filters, only=None, see_all=False, split=None):
+    # split: another way to divide a person's overlapping time than activity_time.allocate,
+    # for an app that needs it (same input and output). Never taken from the filters.
     # If deployment rate report is requested
     if filters.get("show_deployment_rate"):
         return get_deployment_rate_data(filters, only, see_all)
@@ -485,7 +487,7 @@ def get_data(filters, only=None, see_all=False):
     # employee's activity outside this report's projects (activity_time.allocate)
     application_intervals, meeting_intervals, calls_intervals = apply_overlap_rule(
         application_intervals, meeting_intervals, calls_intervals,
-        valid_project_names, from_date, to_date,
+        valid_project_names, from_date, to_date, split,
     )
 
     # Determine grouping keys based on filter settings
@@ -884,7 +886,7 @@ def split_issue_support_hours(issue_hours, issue_projects, user):
     return hourly, non_hourly
 
 
-def apply_overlap_rule(application_intervals, meeting_intervals, calls_intervals, report_projects, from_date, to_date):
+def apply_overlap_rule(application_intervals, meeting_intervals, calls_intervals, report_projects, from_date, to_date, split=None):
     """Return the report's intervals cut so every minute counts once (FinByz rule, as in
     timesheets and the Dashboard): a call wins over a meeting, a meeting over the desktop
     timer, and the employee's other activity (other projects, no project) competes too, so
@@ -968,7 +970,7 @@ def apply_overlap_rule(application_intervals, meeting_intervals, calls_intervals
 
     result = {APPLICATION: [], MEETING: [], CALL: []}
     for intervals in by_employee.values():
-        for start, end, rank, row in allocate(intervals):
+        for start, end, rank, row in (split or allocate)(intervals):
             if row is not None and not row.get("_outside"):
                 result[rank].append({**row, "start_time": start, "end_time": end})
     return result[APPLICATION], result[MEETING], result[CALL]
