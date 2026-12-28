@@ -32,6 +32,7 @@ from pypika.terms import Case
 import pytz
 from redis.exceptions import LockError, RedisError
 import requests
+from productivity_next.call_link import party_order_sql
 from werkzeug import Response
 
 from productivity_next.utils.auth import get_bearer_token, update_expiry_time
@@ -972,15 +973,10 @@ def create_fincall(
             OR cp.phone LIKE %(customer_no_suffix)s 
             OR %(customer_no)s LIKE CONCAT("%%", cp.phone))
         ORDER BY 
-            CASE dl.link_doctype
-                WHEN 'Employee' THEN 1
-                WHEN 'Customer' THEN 2
-                WHEN 'Lead' THEN 3
-                ELSE 4
-            END,
+            {party_order},
             c.modified DESC
         LIMIT 1;
-    """
+    """.replace("{party_order}", party_order_sql())  # Customer or Lead first, as set in Productify Subscription
 
     # % and _ in the number are plain characters, not wildcards
     suffix = customer_no.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

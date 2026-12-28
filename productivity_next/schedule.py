@@ -8,6 +8,7 @@ from datetime import timedelta
 from datetime import datetime
 import traceback
 from productivity_next.activity_time import APPLICATION, CALL, MEETING, allocate, client_level_sql
+from productivity_next.call_link import party_order_sql
 
 import requests
 from productivity_next.access import staff_only
@@ -127,15 +128,10 @@ def create_employee_log(fincall_log):
                     OR cp.phone LIKE %(suffix)s 
                     OR %(customer_no)s LIKE CONCAT("%%", cp.phone))
                 ORDER BY 
-                    CASE dl.link_doctype
-                        WHEN 'Employee' THEN 1
-                        WHEN 'Customer' THEN 2
-                        WHEN 'Lead' THEN 3
-                        ELSE 4
-                    END,
+                    {party_order},
                     c.modified DESC
                 LIMIT 1;
-            """
+            """.replace("{party_order}", party_order_sql())  # Customer or Lead first, as set in Productify Subscription
 
             contact_details = frappe.db.sql(contact_query, phone_values, as_dict=True)
             if contact_details == []:
