@@ -67,6 +67,10 @@ class Meeting(Document):
 		# A client meeting may be added over internal meetings, and an on-site one also over
 		# calls taken there: its time wins (activity_time, Mukesh, 28 Dec 2026).
 		own_level = client_level(self)
+		# Sites whose app sets the hook meeting_allow_overlap keep every meeting at its full
+		# time, also when a participant was in another one: activity_time.allocate counts the
+		# person's minutes once in internal figures. Only the same meeting entered twice is refused.
+		allow_overlap = overlap_allowed()
 		for representative in self.meeting_company_representative:
 			if representative.employee in employee_list:
 				frappe.throw(_("Employee {0} ({1}) is already in this meeting.").format(representative.employee, representative.employee_name))
@@ -76,7 +80,8 @@ class Meeting(Document):
 		# Check overlapping meetings for each representative in the 'meeting_company_representative' child table
 			overlapping_employee_meetings = frappe.db.sql(f"""
 				SELECT
-					m.name, {client_level_sql("m")} AS client_level, ({has_call_log_sql("m")}) AS from_call
+					m.name, {client_level_sql("m")} AS client_level, ({has_call_log_sql("m")}) AS from_call,
+					m.project, m.meeting_from, m.meeting_to
 				FROM
 					`tabMeeting` m
 				JOIN
@@ -93,7 +98,13 @@ class Meeting(Document):
 				'name': self.name
 			})
 			
-			if own_level:
+			if allow_overlap:
+				overlapping_employee_meetings = [
+					row for row in overlapping_employee_meetings
+					if (row[3] or "") == (self.project or "")
+					and is_same_time(meeting_from, meeting_to, row[4], row[5])
+				]
+			elif own_level:
 				overlapping_employee_meetings = [
 					row for row in overlapping_employee_meetings
 					if row[1] and not (own_level == ON_SITE and row[2])
@@ -195,6 +206,22 @@ class Meeting(Document):
 		if self.internal_meeting == 1:
 			if len(self.get('meeting_company_representative')) < 2:
 				frappe.throw(_("Please add atleast two Participants"))
+
+SAME_MEETING_SHARE = 0.8
+
+
+def overlap_allowed():
+	"""An app can let people be in two meetings at once: meeting_allow_overlap = 1 in its hooks."""
+	return any(cint(value) for value in frappe.get_hooks("meeting_allow_overlap"))
+
+
+def is_same_time(start, end, other_start, other_end):
+	"""True when two meetings cover nearly the same time, so one is the other entered again."""
+	start, end, other_start, other_end = map(get_datetime, (start, end, other_start, other_end))
+	common = (min(end, other_end) - max(start, other_start)).total_seconds()
+	longest = max((end - start).total_seconds(), (other_end - other_start).total_seconds())
+	return longest > 0 and common >= SAME_MEETING_SHARE * longest
+
 
 @frappe.whitelist()
 def get_events(start, end, filters=None):
