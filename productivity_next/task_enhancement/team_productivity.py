@@ -17,8 +17,8 @@ from productivity_next.access import staff_only
 
 TEAM_CACHE_SECONDS = 3 * 60 * 60
 RESPONSE_CACHE_SECONDS = 60 * 60
-TEAM_CACHE_PREFIX = "productivity_next:team_productivity:team:v4"
-RESPONSE_CACHE_PREFIX = "productivity_next:team_productivity:response:v12"
+TEAM_CACHE_PREFIX = "productivity_next:team_productivity:team:v5"
+RESPONSE_CACHE_PREFIX = "productivity_next:team_productivity:response:v13"
 MAX_TREE_DEPTH = 50
 # Working hours for today count from this time (site time, IST) up to now.
 OFFICE_START = time(9, 30)
@@ -70,6 +70,27 @@ def _only_subscribed(team):
 	return kept
 
 
+def _use_user_photos(team):
+	"""Show the User photo when the Employee photo is empty or private (the app shows only public photos)."""
+	missing = [row for row in team if row.user_id and (not row.image or "/private/" in row.image)]
+	if not missing:
+		return team
+	photos = dict(
+		frappe.get_all(
+			"User",
+			filters={"name": ["in", [row.user_id for row in missing]], "user_image": ["is", "set"]},
+			fields=["name", "user_image"],
+			as_list=True,
+			limit_page_length=0,
+		)
+	)
+	for row in missing:
+		photo = photos.get(row.user_id)
+		if photo and "/private/" not in photo:
+			row.image = photo
+	return team
+
+
 def _manager_team():
 	user = frappe.session.user
 	if user == "Guest":
@@ -111,7 +132,7 @@ def _manager_team():
 			)
 		# Reportees are found through the Employee tree, but only those added to
 		# Productify Subscription are shown.
-		team = _only_subscribed(team)
+		team = _use_user_photos(_only_subscribed(team))
 	cache.set_value(key, team, expires_in_sec=TEAM_CACHE_SECONDS)
 	return team
 

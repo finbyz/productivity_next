@@ -279,3 +279,27 @@ class TestTeamProductivity(TestCase):
 			with patch.object(chart, "nowdate", return_value="2026-10-15"):
 				second = chart._response_cache_key(date(2026, 10, 1), date(2026, 10, 14))
 		self.assertNotEqual(first, second)
+
+	def test_user_photo_replaces_only_missing_or_private_employee_photo(self):
+		def member(user_id, image):
+			return SimpleNamespace(user_id=user_id, image=image)
+
+		team = [
+			member("public@example.com", "/files/own.png"),
+			member("empty@example.com", None),
+			member("private@example.com", "/private/files/old.png"),
+			member("both_private@example.com", "/private/files/keep.png"),
+			member(None, None),
+		]
+		photos = (
+			("empty@example.com", "/files/empty.png"),
+			("private@example.com", "/files/new.png"),
+			("both_private@example.com", "/private/files/user.png"),
+		)
+		with patch.object(chart.frappe, "get_all", return_value=photos) as get_all:
+			chart._use_user_photos(team)
+		self.assertEqual(
+			[row.image for row in team],
+			["/files/own.png", "/files/empty.png", "/files/new.png", "/private/files/keep.png", None],
+		)
+		self.assertNotIn("public@example.com", get_all.call_args.kwargs["filters"]["name"][1])
