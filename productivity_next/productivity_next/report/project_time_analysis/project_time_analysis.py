@@ -7,6 +7,7 @@ from frappe.utils import getdate, get_first_day, get_last_day, add_days
 from collections import defaultdict
 from frappe.utils import flt
 from productivity_next.access import check_employee_access, visible_employees
+from productivity_next.activity_time import client_level_sql
 from productivity_next.access import staff_only
 
 
@@ -409,7 +410,7 @@ def get_data(filters, only=None, see_all=False):
         SELECT 
             mcr.employee AS employee_id,
             m.name AS meeting_id,
-            (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants, m.internal_meeting AS is_internal,
+            (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants, m.internal_meeting AS is_internal, {client_level_sql("m")} AS client_level,
             e.employee_name,
             m.project,
             m.meeting_from as start_time,
@@ -678,7 +679,7 @@ def get_deployment_rate_data(filters, only=None, see_all=False):
             SELECT 
                 mcr.employee AS employee_id,
                 m.name AS meeting_id,
-                (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants, m.internal_meeting AS is_internal,
+                (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants, m.internal_meeting AS is_internal, {client_level_sql("m")} AS client_level,
                 e.employee_name,
                 m.project,
                 m.meeting_from as start_time,
@@ -917,7 +918,8 @@ def apply_overlap_rule(application_intervals, meeting_intervals, calls_intervals
     other_calls = [
         row for row in frappe.db.sql("""
             SELECT name AS call_id, employee AS employee_id, call_datetime AS start_time,
-                ADDTIME(call_datetime, SEC_TO_TIME(duration)) AS end_time
+                ADDTIME(call_datetime, SEC_TO_TIME(duration)) AS end_time,
+                IF(link_to IN ('Company', 'Employee'), 1, 0) AS is_internal
             FROM `tabEmployee Fincall`
             WHERE employee IN %(employees)s AND date BETWEEN %(from_date)s AND %(to_date)s
                 AND calltype NOT IN ('Missed', 'Rejected')
@@ -926,10 +928,10 @@ def apply_overlap_rule(application_intervals, meeting_intervals, calls_intervals
     ]
     report_meetings = {(row.get("meeting_id"), row.get("employee_id")) for row in meeting_intervals}
     other_meetings = [
-        row for row in frappe.db.sql("""
+        row for row in frappe.db.sql(f"""
             SELECT m.name AS meeting_id, r.employee AS employee_id,
                 m.meeting_from AS start_time, m.meeting_to AS end_time,
-                (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants, m.internal_meeting AS is_internal
+                (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants, m.internal_meeting AS is_internal, {client_level_sql("m")} AS client_level
             FROM `tabMeeting` m
             JOIN `tabMeeting Company Representative` r ON r.parent = m.name
             WHERE r.employee IN %(employees)s AND m.docstatus = 1
@@ -953,10 +955,11 @@ def apply_overlap_rule(application_intervals, meeting_intervals, calls_intervals
             start = max(_as_datetime(start), start_at)
             end = min(_as_datetime(end), end_at)
             if end > start:
-                # a meeting outside the report still needs its size to compete
-                item = row if in_report else (
-                    {"participants": row.get("participants"), "is_internal": row.get("is_internal"), "_outside": 1} if rank == MEETING else None
-                )
+                # a meeting or call outside the report still needs these to compete
+                item = row if in_report else {
+                    "participants": row.get("participants"), "is_internal": row.get("is_internal"),
+                    "client_level": row.get("client_level"), "_outside": 1,
+                }
                 by_employee[row.get("employee_id")].append((start, end, rank, item))
     for employee, _project, _day, start, end in other_applications:
         start, end = max(start, start_at), min(end, end_at)
