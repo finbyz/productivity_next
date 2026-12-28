@@ -8,6 +8,7 @@ from frappe.model.document import Document
 from frappe import msgprint, db, _
 import json
 from frappe.utils import cint, getdate, get_fullname, get_url_to_form,now_datetime, get_datetime
+from productivity_next.activity_time import ON_SITE, client_level, client_level_sql, has_call_log_sql
 # from erpnext.accounts.party import get_party_details
 from productivity_next.productivity_next.doctype.meeting_schedule.meeting_schedule import _get_party_details
 from productivity_next.access import READ_TYPES, can_read_lead, readable_leads_sql, staff_only
@@ -63,6 +64,9 @@ class Meeting(Document):
 		# an error for it. Productify time gives that person's overlapping minutes to the
 		# meeting with more participants (activity_time.allocate).
 		keeps_full_call = bool(self.get("custom_teams_meeting_log") or self.get("meeting_call_log"))
+		# A client meeting may be added over internal meetings, and an on-site one also over
+		# calls taken there: its time wins (activity_time, Mukesh, 28 Dec 2026).
+		own_level = client_level(self)
 		for representative in self.meeting_company_representative:
 			if representative.employee in employee_list:
 				frappe.throw(_("Employee {0} ({1}) is already in this meeting.").format(representative.employee, representative.employee_name))
@@ -70,9 +74,9 @@ class Meeting(Document):
 			if keeps_full_call:
 				continue
 		# Check overlapping meetings for each representative in the 'meeting_company_representative' child table
-			overlapping_employee_meetings = frappe.db.sql("""
+			overlapping_employee_meetings = frappe.db.sql(f"""
 				SELECT
-					m.name, m.meeting_from, m.meeting_to
+					m.name, {client_level_sql("m")} AS client_level, ({has_call_log_sql("m")}) AS from_call
 				FROM
 					`tabMeeting` m
 				JOIN
@@ -89,6 +93,12 @@ class Meeting(Document):
 				'name': self.name
 			})
 			
+			if own_level:
+				overlapping_employee_meetings = [
+					row for row in overlapping_employee_meetings
+					if row[1] and not (own_level == ON_SITE and row[2])
+				]
+
 			# If there are overlapping meetings for the representative, throw a validation error
 			if overlapping_employee_meetings:
 				employee_meeting_links = "\n".join(

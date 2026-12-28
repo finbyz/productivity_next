@@ -313,44 +313,12 @@ def get_employee_meetings(employee, date):
 def create_timesheet_for_employee_date():
     staff_only()
     employee, date = get_employee_and_date()
-    # Get application logs for this employee and date
-    applications = frappe.get_all(
-        "Application Usage log",
-        fields=["employee","from_time","to_time","task","issue","project"],
-        filters={
-            "employee": employee,
-            "date": ["between", [date, date]],
-        }
-    )
-    # Get call logs for this employee and date
-    calls = frappe.db.sql(
-        """SELECT name AS call_id, employee, call_datetime AS from_time,
-                  ADDTIME(call_datetime, SEC_TO_TIME(duration)) AS to_time,
-                  issue, task, project
-           FROM `tabEmployee Fincall`
-           WHERE employee = %(employee)s AND DATE(call_datetime) = %(date)s""",
-        {"employee": employee, "date": date}, as_dict=True,
-    )
-    # Same steps as the nightly timesheet (schedule.create_timesheet_logs), so a timesheet
-    # made here matches the nightly one: every minute counts once, a call wins over a
-    # meeting, a meeting over the desktop timer (FinByz rule, see activity_time.py).
-    from productivity_next.schedule import (
-        get_employee_meetings as get_day_meetings,
-        merge_logs as merge_timer_logs,
-        normalize_non_overlapping_logs,
-        split_logs as cut_in_logs,
-        use_task_project,
-    )
+    # The nightly timesheet's own steps, so a timesheet made here is the same as the nightly
+    # one: every minute counts once (FinByz rule, see activity_time.py).
+    from productivity_next.schedule import day_logs, normalize_non_overlapping_logs
 
-    task_projects = {}
-    applications = use_task_project(applications, task_projects)
-    calls = use_task_project(calls, task_projects)
-    meetings = use_task_project(get_day_meetings(employee, date), task_projects)
-    employee_merged_logs = merge_timer_logs(applications) if applications else []
-    employee_merged_logs = cut_in_logs(employee_merged_logs, meetings)
-    employee_merged_logs = cut_in_logs(employee_merged_logs, calls)
-    employee_merged_logs = normalize_non_overlapping_logs(employee_merged_logs)
-    
+    employee_merged_logs = normalize_non_overlapping_logs(day_logs(date, [employee]).get(employee) or [])
+
     # Create or update timesheet for this employee and date
     existing_timesheets = frappe.get_list(
         "Timesheet",

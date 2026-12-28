@@ -7,7 +7,7 @@ from productivity_next.productivity_next.report.productify_activity_summary.prod
 from datetime import timedelta
 from datetime import datetime
 import traceback
-from productivity_next.activity_time import APPLICATION, CALL, MEETING, allocate
+from productivity_next.activity_time import APPLICATION, CALL, MEETING, allocate, client_level_sql
 
 import requests
 from productivity_next.access import staff_only
@@ -1323,8 +1323,9 @@ def normalize_non_overlapping_logs(logs):
 def get_employee_meetings(employee, date):
     day_start = get_datetime(date)
     next_day = day_start + timedelta(days=1)
-    data = frappe.db.sql("""
+    data = frappe.db.sql(f"""
         SELECT m.name as meeting, m.meeting_from as from_time, m.meeting_to as to_time, 
+           {client_level_sql("m")} AS client_level,
            m.internal_meeting, m.internal_meeting AS is_internal, m.project, m.task, m.meeting_arranged_by,
            (SELECT COUNT(*) FROM `tabMeeting Company Representative` p WHERE p.parent = m.name) AS participants,
            mcr.employee as company_rep_employee, mcr.employee_name as company_rep_name
@@ -1392,7 +1393,7 @@ def day_logs(date, employees=None):
     calls = frappe.db.sql(
         """SELECT name AS call_id, employee, call_datetime AS from_time,
                   ADDTIME(call_datetime, SEC_TO_TIME(duration)) AS to_time,
-                  issue, task, project
+                  issue, task, project, IF(link_to IN ('Company', 'Employee'), 1, 0) AS is_internal
            FROM `tabEmployee Fincall`
            WHERE call_datetime >= %(day_start)s AND call_datetime < %(next_day)s
                AND calltype NOT IN ('Missed', 'Rejected')
@@ -1415,6 +1416,7 @@ def day_logs(date, employees=None):
 
     # Cut meetings and calls into the timer logs with activity_time.allocate, the rule
     # every Productify report uses (a call wins over a meeting, a meeting over the timer;
+    # client meetings from 24 Dec 2026 before internal calls and meetings;
     # between two meetings the bigger one, then a customer one, else the one started last), so the timesheet gives each
     # minute to the same activity as the reports. Missed/rejected calls are left out there too.
     for employee in employees:
