@@ -68,6 +68,13 @@ class Task(_Task):
 		assignee: DF.Link
 		process_flow = DF.Link
 	
+	def validate_parent_project_dates(self):
+		"""The completed task that a Meeting creates only records what already took place, so it may
+		be before the project starts or after it ends (Mukesh, 29 Dec 2026). Planned work may not."""
+		if self.get("reference_type") == "Meeting" and self.status == "Completed":
+			return
+		super().validate_parent_project_dates()
+
 	def validate_workflow(self):
 		"""Validate if the workflow transition is valid"""
 		if frappe.flags.in_install == "frappe":
