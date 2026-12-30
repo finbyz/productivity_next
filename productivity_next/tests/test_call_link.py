@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
-from productivity_next import api, schedule
+from productivity_next import api
 from productivity_next.call_link import get_party_priority, pick_party_link
 
 CALL_TIME = datetime(2026, 12, 28, 10, 0)
@@ -52,13 +52,6 @@ class TestCallLink(unittest.TestCase):
         ranks = ["'Employee' THEN 1", f"'{first}' THEN 2", f"'{second}' THEN 3", "ELSE 4"]
         positions = [query.index(rank) for rank in ranks]
         self.assertEqual(positions, sorted(positions))
-
-    def test_fincall_log_sync_uses_the_setting(self):
-        for setting, order in (("Customer", ("Customer", "Lead")), ("Lead", ("Lead", "Customer"))):
-            log = MagicMock(employee="EMP-1", customer_no="+919999999999", call_datetime=CALL_TIME)
-            with patch("frappe.db", fake_db(setting)) as db, patch("frappe.new_doc"):
-                schedule.create_employee_log(log)
-                self.assert_order(contact_query(db), *order)
 
     def test_create_fincall_uses_the_setting(self):
         for setting, order in (("Customer", ("Customer", "Lead")), ("Lead", ("Lead", "Customer"))):

@@ -810,7 +810,7 @@ def fetch_url_data(user=None,start_date=None, end_date=None):
     check_employee_access(user)
     values = sql_values(user, start_date, end_date)
     version_conditions_str = version_conditions(user, values)
-    ignore_doctype = ['File',"Communication","Fincall Log","Custom Field","DocType","Web Page","Attendance"]
+    ignore_doctype = ['File',"Communication","Custom Field","DocType","Web Page","Attendance"]
     ignore_doctype_str = ','.join(f"'{doc}'" for doc in ignore_doctype)
     if ignore_doctype_str:
         ignore_condition = f"AND ref_doctype NOT IN ({ignore_doctype_str})"
@@ -1097,7 +1097,7 @@ def top_document_analysis(user, start_date=None, end_date=None):
     
     values = sql_values(user, start_date, end_date)
     version_conditions_str = version_conditions(user, values)
-    ignore_doctype = ['File', "Communication", "Fincall Log", "Custom Field", "DocType", "Web Page", "Attendance"]
+    ignore_doctype = ['File', "Communication", "Custom Field", "DocType", "Web Page", "Attendance"]
 
     ignore_doctype_str = ','.join(f"'{doc}'" for doc in ignore_doctype)
     ignore_condition = f"AND ref_doctype NOT IN ({ignore_doctype_str})" if ignore_doctype_str else ""

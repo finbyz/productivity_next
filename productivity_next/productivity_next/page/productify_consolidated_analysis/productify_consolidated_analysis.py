@@ -89,7 +89,7 @@ def document_analysis_chart(start_date=None, end_date=None):
     if not employees:
         return {}
     version_conditions_str = version_conditions(start_date,end_date)
-    ignore_doctype = ['File',"Communication","Fincall Log","Custom Field","DocType","Web Page","Attendance"]
+    ignore_doctype = ['File',"Communication","Custom Field","DocType","Web Page","Attendance"]
     ignore_doctype_str = ','.join(f"'{doc}'" for doc in ignore_doctype)
 
     # Check if the list is not empty to add a condition to the query

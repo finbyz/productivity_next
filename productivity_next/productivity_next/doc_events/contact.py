@@ -86,13 +86,6 @@ def update_contacts(contacts, phone_nos, links):
     if not links:
         return
 
-    # SQL query to update the Fincall Log
-    frappe.db.sql("""
-        UPDATE `tabFincall Log`
-        SET contact_created = 1
-        WHERE customer_no IN %(client_no)s
-    """, {"client_no": client_no_tuple})
-
     # Calls with a colleague stay with the employee, whoever else has the same number
     holders = number_holders()
     colleague_calls = tuple(

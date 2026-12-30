@@ -76,7 +76,6 @@ def work_time(
         "tracked_hours": round(sum(row["hours"] for row in tracked), 2),
         "idle_hours": _idle_hours(employees, start, end),
         "rows": tracked,
-        "attendance": _attendance(employees, start, end),
         "source": "Application Usage log, written by the desktop agent. Hours are time at the "
         "machine attributed to work, not approved timesheet hours.",
     }
@@ -90,17 +89,3 @@ def _idle_hours(employees: list[str] | None, start: str, end: str) -> float:
         limit=1,
     )
     return hours(idle[0].seconds) if idle and idle[0].seconds else 0.0
-
-
-def _attendance(employees: list[str] | None, start: str, end: str) -> list[dict]:
-    punches = frappe.get_list(
-        "Application Checkin Checkout",
-        filters=within(employees, time=["between", [f"{start} 00:00:00", f"{end} 23:59:59"]]),
-        fields=["employee", {"MIN": "time", "as": "first_in"}, {"MAX": "time", "as": "last_out"}, {"COUNT": "name", "as": "punches"}],
-        group_by="employee",
-        limit=ROW_LIMIT,
-    )
-    return [
-        {"employee": row.employee, "first_in": row.first_in, "last_out": row.last_out, "punches": row.punches}
-        for row in punches
-    ]

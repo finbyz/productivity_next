@@ -24,7 +24,6 @@
   "link_name",
   "contact",
   "calltype",
-  "fincall_log_ref",
   "create_contact",
   "spoke_about",
   "comment",
@@ -81,15 +80,6 @@
    "label": "Call DateTime",
    "no_copy": 1,
    "reqd": 1
-  },
-  {
-   "fieldname": "fincall_log_ref",
-   "fieldtype": "Link",
-   "label": "Fincall Log Ref",
-   "no_copy": 1,
-   "options": "Fincall Log",
-   "read_only": 1,
-   "unique": 1
   },
   {
    "fieldname": "employee_mobile",
@@ -192,7 +182,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-07-07 17:59:14.322818",
+ "modified": "2026-12-30 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Productivity Next",
  "name": "Employee Fincall",

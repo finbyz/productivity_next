@@ -30,13 +30,13 @@ Productify has four parts that send data to one ERPNext site:
   screenshot gallery.
 - Productify Consolidated Analysis page: the whole team on one screen (hours, calls, work intensity, meetings,
   documents changed, top clients by call time).
-- Reports: Productify Activity Summary, Application Analysis, Application Checkin Checkout, Domains Analysis,
+- Reports: Productify Activity Summary, Application Analysis, Domains Analysis,
   Calls Analysis, Employee Productivity Matrix, Employee Activity Analysis, Time Utilization Summary.
 - Blocked Software, for applications that should not be used, for everyone or one employee.
 - Screenshot blur, and nightly deletion of old screenshots and application logs after the number of days you set.
 
 **Phone calls**
-- Fincall Log for each call from the mobile app, turned into an Employee Fincall linked to the matching Contact and
+- Employee Fincall for each call from the mobile app, linked to the matching Contact and
   its Customer, Lead, Supplier or other party, with what was discussed, call outcome, and task, issue or project.
 - Create a missing contact from a call, an ignore list for numbers that should not be tracked, and Phone
   Reconciliation for numbers that were not matched.

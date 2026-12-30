@@ -90,8 +90,8 @@ def _endpoint():
 # tools follow the same rule as this app's own methods. User Permissions alone are not enough: a
 # site can switch them off for one field ("Ignore User Permissions" on Employee Idle Time).
 EMPLOYEE_LOGS = (
-	"Application Usage log", "Screen Screenshot Log", "URL Access Log", "Employee Idle Time",
-	"Work Intensity", "Application Checkin Checkout", "Location History", "Employee Fincall",
+	"Application Usage log", "Screen Screenshot Log", "Employee Idle Time",
+	"Work Intensity", "Location History", "Employee Fincall",
 	"Productify Work Summary", "Working Hours Exception", "Productify Error Log", "Productify API Log",
 )
 

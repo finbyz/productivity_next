@@ -4,11 +4,9 @@ import frappe
 def execute():
     # List of indexes to create
     indexes = [
-        {"doctype": "Fincall Log", "fields": ["employee", "date"]},
         {"doctype": "Meeting Company Representative", "fields": ["parent", "employee"]},
         {"doctype": "Meeting", "fields": ["meeting_from", "meeting_to"]},
-        {"doctype": "Employee Fincall", "fields": ["employee", "customer_no", "calltype", "call_datetime"]},
-        {"doctype": "URL Access Log", "fields": ["employee", "from_time", "to_time","domain"]}
+        {"doctype": "Employee Fincall", "fields": ["employee", "customer_no", "calltype", "call_datetime"]}
     ]
 
     # Attempt to create each index, handling exceptions if index already exists

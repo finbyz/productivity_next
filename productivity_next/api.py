@@ -309,36 +309,6 @@ def update_token(refresh_token, purpose):
 
 
 @frappe.whitelist()
-def set_application_checkin_checkout(
-    employee, status, time, system_genereted=0, user=None
-):
-    staff_only()
-    check_employee_access(employee or "?", enforce=True)
-    last_status = None
-    all_logs = frappe.db.get_list(
-        "Application Checkin Checkout",
-        filters={"employee": employee, "time": ["Between", [nowdate(), nowdate()]]},
-        fields=["status", "time"],
-        order_by="time desc",
-        limit=1,
-    )
-
-    if all_logs:
-        last_status = all_logs[0]["status"]
-
-    doc = frappe.new_doc("Application Checkin Checkout")
-    doc.employee = employee
-    doc.status = status
-    doc.time = time
-    doc.system_generated = system_genereted
-    doc.save()
-    if system_genereted:
-        doc.db_set("owner", user)
-
-    return {"status": last_status}
-
-
-@frappe.whitelist()
 def set_application_idletime_checkin_checkout(
     employee, status, time, system_genereted=0, user=None
 ):
@@ -391,44 +361,6 @@ def set_application_idletime_checkin_checkout(
                 doc.db_set("owner", user)
 
     return {"status": last_status}
-
-
-@frappe.whitelist()
-def get_usage_time(employee):
-    # #set value for safty purpose in incaase user checkout not done
-    # emp_data=frappe.db.get_all("Application Checkin Checkout", filters={"time": ["Between", [nowdate(), nowdate()]],"employee":employee}, fields=["employee", "status", "time","system_generated"], order_by = "creation desc",limit=1)
-    # if emp_data and emp_data[0].status=="In":
-    #     user_id=frappe.get_all("Employee", filters={"name": employee}, fields=["user_id"], limit=1, pluck="user_id")[0]
-    #     doc = frappe.new_doc("Application Checkin Checkout")
-    #     doc.employee = employee
-    #     doc.status = "Out"
-    #     doc.time = get_datetime().replace(microsecond=0)
-    #     doc.system_generated = 1
-    #     doc.save(ignore_permissions=True)
-    #     doc.db_set("owner",user_id)
-
-    staff_only()
-    check_employee_access(employee, enforce=True)
-    all_logs = frappe.db.get_all(
-        "Application Checkin Checkout",
-        filters={"employee": employee, "time": ["Between", [nowdate(), nowdate()]]},
-        fields=["status", "time"],
-        order_by="time asc",
-    )
-
-    usage_time = 0
-    last_status = None
-
-    for row in all_logs:
-        if row.status == "In" and last_status != "In":
-            start_time = row.time
-        elif row.status == "Out" and last_status == "In":
-            end_time = row.time
-            usage_time += (end_time - start_time).total_seconds()
-
-        last_status = row.status
-
-    return usage_time
 
 
 @frappe.whitelist()
@@ -532,42 +464,6 @@ def get_employee_time(employee=None):
         "active_time": max(total_application_time - idle_application_time, 0),
         "idle_time": idle_application_time,
     }
-
-
-@frappe.whitelist()
-def get_user_last_check_in_and_out(emp_id):
-    staff_only()
-    check_employee_access(emp_id or "?", enforce=True)
-    try:
-        emp_data = frappe.db.get_all(
-            "Application Checkin Checkout",
-            filters={"time": ["Between", [nowdate(), nowdate()]], "employee": emp_id},
-            fields=["employee", "status", "time", "system_generated"],
-            order_by="creation desc",
-            limit=1,
-        )
-        if (
-            emp_data
-            and emp_data[0].status == "Out"
-            and emp_data[0].system_generated == 1
-        ):
-            user_id = frappe.get_all(
-                "Employee",
-                filters={"name": emp_id},
-                fields=["user_id"],
-                limit=1,
-                pluck="user_id",
-            )[0]
-            doc = frappe.new_doc("Application Checkin Checkout")
-            doc.employee = emp_id
-            doc.status = "In"
-            doc.time = get_datetime().replace(microsecond=0)
-            doc.system_generated = 1
-            doc.save(ignore_permissions=True)
-            doc.db_set("owner", user_id)
-    except Exception as e:
-        return {"status": False, "message": str(e)}
-    return {"status": True, "message": emp_data}
 
 
 @frappe.whitelist(allow_guest=False)
@@ -898,7 +794,7 @@ def get_employee_fincall(employee, employee_mobile, customer_no, date, call_date
               "customer_no": str(customer_no), "call_datetime": str(call_datetime)}
     employee_fincall = frappe.db.sql(
         """
-    SELECT name, link_to, contact, link_name, calltype, fincall_log_ref, spoke_about
+    SELECT name, link_to, contact, link_name, calltype, spoke_about
     FROM `tabEmployee Fincall`
     WHERE date = %(date)s AND employee = %(employee)s AND employee_mobile = %(employee_mobile)s AND customer_no = %(customer_no)s AND call_datetime = %(call_datetime)s
     """, values,
@@ -914,7 +810,7 @@ def get_employee_fincall(employee, employee_mobile, customer_no, date, call_date
         "link_to": employee_fincall[0].link_to,
         "contact": employee_fincall[0].contact,
         "calltype": employee_fincall[0].calltype,
-        "fincall_log_ref": employee_fincall[0].fincall_log_ref,
+        "fincall_log_ref": None,
         "spoke_about": employee_fincall[0].spoke_about,
     }
 
@@ -1012,7 +908,7 @@ def create_fincall(
         "link_to": ec_doc.link_to or None,
         "contact": ec_doc.contact or None,
         "link_name": ec_doc.link_name or None,
-        "fincall_log_ref": ec_doc.fincall_log_ref,
+        "fincall_log_ref": None,
         "spoke_about": ec_doc.spoke_about or None,
     }
 

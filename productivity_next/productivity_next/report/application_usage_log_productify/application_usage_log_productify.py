@@ -46,7 +46,7 @@ def get_data(filters):
         data += frappe.db.sql(
             f"""
                 SELECT HOUR(call_datetime) as hour, count(*) as fincall_count
-                FROM `tabFincall Log` {condition}
+                FROM `tabEmployee Fincall` {condition}
                 GROUP BY HOUR(call_datetime)
                 ORDER BY date DESC
             """,
@@ -97,7 +97,7 @@ def get_data(filters):
         data += frappe.db.sql(
             f"""
                 SELECT HOUR(fl.call_datetime) AS hour, COUNT(*) AS fincall_count, emp.user_id AS user_id
-                FROM `tabFincall Log` fl
+                FROM `tabEmployee Fincall` fl
                 INNER JOIN `tabEmployee` emp ON fl.employee = emp.name
                 WHERE DATE(fl.call_datetime) = '{date}'
                 GROUP BY HOUR(fl.call_datetime), fl.employee
@@ -171,7 +171,7 @@ def get_data(filters):
         data += frappe.db.sql(
             f"""
                 SELECT DATE(call_datetime) as date, count(*) as fincall_count
-                FROM `tabFincall Log`
+                FROM `tabEmployee Fincall`
                 {condition2}
                 GROUP BY DATE(call_datetime)
                 ORDER BY date
@@ -238,7 +238,7 @@ def get_chart_data(data, filters):
             data += frappe.db.sql( 
                 f"""
                     SELECT HOUR(call_datetime) as hour, count(*) as fincall_count
-                    FROM `tabFincall Log` {condition}
+                    FROM `tabEmployee Fincall` {condition}
                     GROUP BY HOUR(call_datetime)
                 """,
                 as_dict=1,
@@ -337,7 +337,7 @@ def get_chart_data(data, filters):
         data += frappe.db.sql(
             f"""
                 SELECT HOUR(fl.call_datetime) AS hour, COUNT(*) AS fincall_count, emp.user_id AS user_id
-                FROM `tabFincall Log` fl
+                FROM `tabEmployee Fincall` fl
                 INNER JOIN `tabEmployee` emp ON fl.employee = emp.name
                 WHERE DATE(fl.call_datetime) = '{date}'
                 GROUP BY HOUR(fl.call_datetime), fl.employee
@@ -420,7 +420,7 @@ def get_chart_data(data, filters):
         data += frappe.db.sql(
         f"""
             SELECT DATE(call_datetime) as date, count(*) as fincall_count
-            FROM `tabFincall Log`
+            FROM `tabEmployee Fincall`
             {condition2}
             GROUP BY DATE(call_datetime)
         """,

@@ -118,10 +118,8 @@ permission_query_conditions = {
 	# Activity records: own and team only (access.EMPLOYEE_LOGS)
 	"Application Usage log": "productivity_next.access.log_query_conditions",
 	"Screen Screenshot Log": "productivity_next.access.log_query_conditions",
-	"URL Access Log": "productivity_next.access.log_query_conditions",
 	"Employee Idle Time": "productivity_next.access.log_query_conditions",
 	"Work Intensity": "productivity_next.access.log_query_conditions",
-	"Application Checkin Checkout": "productivity_next.access.log_query_conditions",
 	"Location History": "productivity_next.access.log_query_conditions",
 	"Employee Fincall": "productivity_next.access.log_query_conditions",
 	"Productify Work Summary": "productivity_next.access.log_query_conditions",
@@ -133,10 +131,8 @@ has_permission = {
 	"Meeting": "productivity_next.productivity_next.doctype.meeting.meeting.has_permission",
 	"Application Usage log": "productivity_next.access.log_has_permission",
 	"Screen Screenshot Log": "productivity_next.access.log_has_permission",
-	"URL Access Log": "productivity_next.access.log_has_permission",
 	"Employee Idle Time": "productivity_next.access.log_has_permission",
 	"Work Intensity": "productivity_next.access.log_has_permission",
-	"Application Checkin Checkout": "productivity_next.access.log_has_permission",
 	"Location History": "productivity_next.access.log_has_permission",
 	"Employee Fincall": "productivity_next.access.log_has_permission",
 	"Productify Work Summary": "productivity_next.access.log_has_permission",
@@ -147,7 +143,6 @@ has_permission = {
 
 scheduler_events = {
     "all": [
-        "productivity_next.schedule.bg_employee_log_generation",
         "productivity_next.schedule.schedule_comments",
         "productivity_next.schedule.create_productify_work_summary_today",
         "productivity_next.schedule.set_challenge",
