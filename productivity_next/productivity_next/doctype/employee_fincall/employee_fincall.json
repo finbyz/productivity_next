@@ -28,7 +28,10 @@
   "spoke_about",
   "comment",
   "call_outcome",
-  "call_recording"
+  "call_recording",
+  "transcript_status",
+  "transcript",
+  "transcript_attempts"
  ],
  "fields": [
   {
@@ -185,12 +188,36 @@
    "label": "Call Recording",
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "transcript_status",
+   "fieldtype": "Select",
+   "label": "Transcript Status",
+   "no_copy": 1,
+   "options": "\nDone\nNo Speech\nFailed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "transcript",
+   "fieldtype": "Long Text",
+   "label": "Transcript",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "transcript_attempts",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Transcript Attempts",
+   "no_copy": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-30 19:30:00.000000",
+ "modified": "2026-12-30 20:30:00.000000",
  "modified_by": "Administrator",
  "module": "Productivity Next",
  "name": "Employee Fincall",

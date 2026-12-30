@@ -12,6 +12,7 @@ from productivity_next.employee_numbers import (
     is_current_employee_number,
     number_holders,
 )
+from productivity_next import call_transcripts
 from productivity_next.access import staff_only
 
 
@@ -27,6 +28,9 @@ class EmployeeFincall(Document):
             and not is_current_employee_number(self.customer_no, holders)
         ):
             self.create_notification_log()
+
+    def on_update(self):
+        call_transcripts.on_call_saved(self)
 
     def link_colleague(self, holders):
         """A colleague's number is an internal call, whoever else has the same number."""

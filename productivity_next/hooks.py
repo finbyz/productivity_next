@@ -61,6 +61,10 @@ extend_doctype_class = {
 # ---------------
 # Hook on document methods and events
 # Productify tools for Frappe Flow agents
+# FinByz AI (optional): the transcript and summary of recorded calls
+finbyzai_prompts = ["productivity_next.call_transcripts.prompts"]
+finbyzai_functions = ["productivity_next.call_transcripts.functions"]
+
 flow_tools = [
     "productivity_next.flow_tools.people.whoami",
     "productivity_next.flow_tools.people.team_activity",
@@ -168,6 +172,7 @@ scheduler_events = {
         ],
         "*/30 * * * *": [
             "productivity_next.meeting_sync.tasks.teams_every_30_minutes",
+            "productivity_next.call_transcripts.queue_missed",
         ],
         "0 1 * * *": [
             "productivity_next.schedule.create_productify_work_summary",
