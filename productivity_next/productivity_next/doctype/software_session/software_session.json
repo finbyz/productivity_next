@@ -1,0 +1,111 @@
+{
+ "actions": [],
+ "autoname": "",
+ "creation": "2026-12-30 16:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "computer_name",
+  "column_break_1",
+  "software_name",
+  "process_name",
+  "opened_at",
+  "closed_at",
+  "blocked"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee Name",
+   "fetch_from": "employee.employee_name",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "computer_name",
+   "fieldtype": "Data",
+   "label": "Computer Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "software_name",
+   "fieldtype": "Data",
+   "label": "Software",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "process_name",
+   "fieldtype": "Data",
+   "label": "Process Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opened_at",
+   "fieldtype": "Datetime",
+   "label": "Opened At",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "closed_at",
+   "fieldtype": "Datetime",
+   "label": "Closed At",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "blocked",
+   "fieldtype": "Check",
+   "label": "Blocked or Automation Software",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "default": "0"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-30 16:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Productivity Next",
+ "name": "Software Session",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "role": "Employee"
+  }
+ ],
+ "sort_field": "opened_at",
+ "sort_order": "DESC",
+ "states": []
+}

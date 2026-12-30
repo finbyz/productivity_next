@@ -19,7 +19,15 @@
   "email_alert_on_time_violation",
   "validate_marketing_follow_up_with_calls",
   "total_hours_per_day",
-  "total_hours_on_saturday"
+  "total_hours_on_saturday",
+  "activity_section",
+  "enable_activity_check",
+  "activity_check_reviewer",
+  "activity_column",
+  "friendly_nudges",
+  "nudges_only_for",
+  "nudge_every_minutes",
+  "nudge_messages"
  ],
  "fields": [
   {
@@ -115,12 +123,67 @@
    "fieldname": "validate_marketing_follow_up_with_calls",
    "fieldtype": "Check",
    "label": "Validate Marketing Follow up with Calls"
+  },
+  {
+   "fieldname": "activity_section",
+   "fieldtype": "Section Break",
+   "label": "Unusual Activity and Nudges"
+  },
+  {
+   "fieldname": "enable_activity_check",
+   "fieldtype": "Check",
+   "label": "Check for Unusual Activity",
+   "default": "0",
+   "description": "Every morning, looks at the day before for held keys, auto-clickers and blocked software."
+  },
+  {
+   "fieldname": "activity_check_reviewer",
+   "fieldtype": "Link",
+   "label": "Reviewer",
+   "options": "User",
+   "depends_on": "enable_activity_check",
+   "mandatory_depends_on": "enable_activity_check",
+   "description": "Only this person sees the results."
+  },
+  {
+   "fieldname": "activity_column",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "friendly_nudges",
+   "fieldtype": "Check",
+   "label": "Friendly Nudges",
+   "default": "0",
+   "description": "A polite pop-up to the person when no task is running, or a task runs and nothing happens. It replaces the plain task reminder."
+  },
+  {
+   "fieldname": "nudges_only_for",
+   "fieldtype": "Link",
+   "label": "Nudges Only For",
+   "options": "User",
+   "depends_on": "friendly_nudges",
+   "description": "To try the wording on one person first. Empty: everyone."
+  },
+  {
+   "fieldname": "nudge_every_minutes",
+   "fieldtype": "Int",
+   "label": "Nudge Every (Minutes)",
+   "default": "30",
+   "depends_on": "friendly_nudges"
+  },
+  {
+   "fieldname": "nudge_messages",
+   "fieldtype": "Small Text",
+   "label": "Nudge Messages",
+   "depends_on": "friendly_nudges",
+   "description": "Own wording when no task is running, one message per line. {name} is the first name. Empty: the built-in messages."
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2025-04-21 12:00:18.339019",
+ "modified": "2026-12-30 16:30:00.000000",
  "modified_by": "Administrator",
  "module": "Productivity Next",
  "name": "Productify Configuration",

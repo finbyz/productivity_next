@@ -426,7 +426,8 @@ def _current_work(team):
 	latest = frappe.db.sql(
 		f"""
 		SELECT wi.employee, wi.time, wi.task,
-			COALESCE(wi.key_strokes, 0) + COALESCE(wi.mouse_clicks, 0) + COALESCE(wi.mouse_scrolls, 0) AS inputs
+			COALESCE(wi.key_strokes, 0) + COALESCE(wi.mouse_clicks, 0) + COALESCE(wi.mouse_scrolls, 0)
+				+ COALESCE(wi.mouse_moves, 0) AS inputs
 		FROM `tabWork Intensity` wi
 		JOIN (
 			SELECT employee, MAX(time) AS time

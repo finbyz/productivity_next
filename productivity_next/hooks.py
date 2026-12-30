@@ -120,6 +120,8 @@ permission_query_conditions = {
 	"Screen Screenshot Log": "productivity_next.access.log_query_conditions",
 	"Employee Idle Time": "productivity_next.access.log_query_conditions",
 	"Work Intensity": "productivity_next.access.log_query_conditions",
+	"Software Session": "productivity_next.access.log_query_conditions",
+	"Activity Check": "productivity_next.activity_check.query_conditions",
 	"Location History": "productivity_next.access.log_query_conditions",
 	"Employee Fincall": "productivity_next.access.log_query_conditions",
 	"Productify Work Summary": "productivity_next.access.log_query_conditions",
@@ -133,6 +135,8 @@ has_permission = {
 	"Screen Screenshot Log": "productivity_next.access.log_has_permission",
 	"Employee Idle Time": "productivity_next.access.log_has_permission",
 	"Work Intensity": "productivity_next.access.log_has_permission",
+	"Software Session": "productivity_next.access.log_has_permission",
+	"Activity Check": "productivity_next.activity_check.has_permission",
 	"Location History": "productivity_next.access.log_has_permission",
 	"Employee Fincall": "productivity_next.access.log_has_permission",
 	"Productify Work Summary": "productivity_next.access.log_has_permission",
@@ -155,6 +159,9 @@ scheduler_events = {
         "0 6 * * *": [
             "productivity_next.task_enhancement.employee_task_notifications.morning_warmup_and_notify",
         ],
+        "30 6 * * *": [
+            "productivity_next.activity_check.run_daily",
+        ],
         "*/10 * * * *": [
             "productivity_next.task_enhancement.employee_task_notifications.remind_pending_tasks",
             "productivity_next.meeting_sync.tasks.teams_every_10_minutes",
@@ -167,6 +174,7 @@ scheduler_events = {
             "productivity_next.schedule.delete_productify_error_logs",
             "productivity_next.schedule.delete_screenshots",
             "productivity_next.schedule.delete_application_logs",
+            "productivity_next.software_log.delete_old_sessions",
             "productivity_next.schedule.create_auto_email_report",
             "productivity_next.schedule.create_auto_email_report_weekly",
         ],

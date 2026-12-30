@@ -214,7 +214,7 @@ def work_intensity(user=None, start_date=None, end_date=None):
             DAYNAME(time) as day_of_week,
             SUM(key_strokes) as total_keystrokes, 
             SUM(mouse_clicks) as total_mouse_clicks,
-            SUM(mouse_scrolls) as total_mouse_scrolls
+            SUM(COALESCE(mouse_scrolls, 0) + COALESCE(mouse_moves, 0)) as total_mouse_scrolls
         FROM `tabWork Intensity`
         WHERE employee = %(user)s
             AND time >= %(start_dt)s      

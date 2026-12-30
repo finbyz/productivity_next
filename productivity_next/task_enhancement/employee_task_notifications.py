@@ -10,6 +10,7 @@ from frappe.utils import escape_html, nowdate
 
 from productivity_next.task_enhancement.task_comments import has_waiting_fields, is_waiting
 from productivity_next.access import staff_only
+from productivity_next import nudges
 
 
 TERMINAL_STATUSES = ("Completed", "Cancelled", "Closed")
@@ -369,8 +370,12 @@ def remind_pending_tasks():
 		return {}
 	current = _current_work(employees)
 	free = {row.user_id: row for row in employees if current.get(row.name, {}).get("status") == "no_task"}
+	# People on friendly nudges get those instead of the plain reminder below
+	nudge_config = nudges.settings()
+	nudged = nudges.send_nudges(employees, current, nudge_config)
+	free = {user: row for user, row in free.items() if not nudges.covers(nudge_config, user)}
 	if not free:
-		return {}
+		return nudged
 
 	filters = {
 		"assignee": ["in", list(free)],
@@ -414,4 +419,4 @@ def remind_pending_tasks():
 		frappe.publish_realtime("order_notification", {"message": message}, user=user)
 		cache.set_value(key, 1, expires_in_sec=9 * 60)
 		sent[user] = message
-	return sent
+	return {**nudged, **sent}

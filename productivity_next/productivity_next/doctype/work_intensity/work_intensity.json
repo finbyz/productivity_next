@@ -16,6 +16,7 @@
   "key_strokes",
   "mouse_clicks",
   "mouse_scrolls",
+  "mouse_moves",
   "section_break_iuhm",
   "used_softwares"
  ],
@@ -120,10 +121,18 @@
    "fieldtype": "Table",
    "label": "Used Softwares",
    "options": "Used Software"
+  },
+  {
+   "fieldname": "mouse_moves",
+   "fieldtype": "Int",
+   "label": "Mouse Moves",
+   "non_negative": 1,
+   "read_only": 1,
+   "description": "Counted apart from scrolls since desktop 6.2; older versions add them to Mouse Scrolls."
   }
  ],
  "links": [],
- "modified": "2026-10-30 08:54:57.895666",
+ "modified": "2026-12-30 16:30:00.000000",
  "modified_by": "Administrator",
  "module": "Productivity Next",
  "name": "Work Intensity",
