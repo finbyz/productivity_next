@@ -6,6 +6,7 @@
  "field_order": [
   "general_section",
   "internal_email_domains",
+  "create_events_from_actionables",
   "teams_tab",
   "teams_setup_guide",
   "enable_teams",
@@ -41,6 +42,13 @@
    "label": "Internal Email Domains",
    "default": "@finbyz.tech",
    "description": "Your company email domains, separated by commas, e.g. @finbyz.tech. Everyone else is treated as an outside participant."
+  },
+  {
+   "default": "0",
+   "description": "When a meeting is submitted, make a calendar event for each action point with a date. Leave off if your team works from tasks.",
+   "fieldname": "create_events_from_actionables",
+   "fieldtype": "Check",
+   "label": "Create Calendar Events from Meeting Action Points"
   },
   {
    "fieldname": "teams_tab",
@@ -185,7 +193,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-12-30 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Productivity Next",
  "name": "Meeting Sync Settings",

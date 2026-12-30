@@ -149,26 +149,7 @@ class Meeting(Document):
 				target_lead.mobile_no = self.mobile_no
 			target_lead.save(ignore_permissions=True)
 		
-		# When submit the Meeting then will create the Event
-		for d in self.get('actionables'):
-			if d.expected_completion_date:
-				date_obj = get_datetime(d.expected_completion_date)
-				starts_on = date_obj.replace(hour=0, minute=0, second=0, microsecond=0)
-				ends_on = date_obj.replace(hour=23, minute=59, second=59, microsecond=999999)
-				new_event = frappe.get_doc(dict(
-					doctype = 'Event',
-					subject = " - ".join(filter(None, [d.actionable, d.responsible])),
-					event_category = "Meeting",
-					# mandatory on Event; AI-created actionables leave it empty
-					event_type = d.event_type or "Private",
-					starts_on = starts_on,
-					ends_on = ends_on,
-					description = self.discussion
-				))
-				new_event.append('event_participants', {
-					'reference_doctype': "Meeting", 'reference_docname': self.name
-					})
-				new_event.save(ignore_permissions=True)
+		self.make_events_from_actionables()
 		self.check_min_participants()
   
 		if self.longitude and self.latitude and self.address:
@@ -202,12 +183,43 @@ class Meeting(Document):
 			self.db_set("task", task.name)
 
 
+	def make_events_from_actionables(self):
+		"""One calendar event per dated action point. Optional, off unless switched on in Meeting Sync Settings."""
+		if not creates_events():
+			return
+		for d in self.get('actionables'):
+			if d.expected_completion_date:
+				date_obj = get_datetime(d.expected_completion_date)
+				starts_on = date_obj.replace(hour=0, minute=0, second=0, microsecond=0)
+				ends_on = date_obj.replace(hour=23, minute=59, second=59, microsecond=999999)
+				new_event = frappe.get_doc(dict(
+					doctype = 'Event',
+					subject = " - ".join(filter(None, [d.actionable, d.responsible])),
+					event_category = "Meeting",
+					# mandatory on Event; AI-created actionables leave it empty
+					event_type = d.event_type or "Private",
+					starts_on = starts_on,
+					ends_on = ends_on,
+					description = self.discussion
+				))
+				new_event.append('event_participants', {
+					'reference_doctype': "Meeting", 'reference_docname': self.name
+					})
+				new_event.save(ignore_permissions=True)
+
 	def check_min_participants(self):
 		if self.internal_meeting == 1:
 			if len(self.get('meeting_company_representative')) < 2:
 				frappe.throw(_("Please add atleast two Participants"))
 
 SAME_MEETING_SHARE = 0.8
+
+
+def creates_events():
+	"""False as well while the setting is not in the database yet (code live before migrate)."""
+	if not frappe.get_meta("Meeting Sync Settings").has_field("create_events_from_actionables"):
+		return False
+	return bool(cint(frappe.db.get_single_value("Meeting Sync Settings", "create_events_from_actionables")))
 
 
 def overlap_allowed():
