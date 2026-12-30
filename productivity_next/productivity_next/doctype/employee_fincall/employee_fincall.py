@@ -19,8 +19,10 @@ class EmployeeFincall(Document):
     def validate(self):
         holders = number_holders()
         self.link_colleague(holders)
+        # once per call: a note or a recording added later saves the call again
         if (
-            not self.contact
+            self.is_new()
+            and not self.contact
             and self.link_to != "Employee"
             and not is_current_employee_number(self.customer_no, holders)
         ):

@@ -14,7 +14,7 @@ APP = Path(access.__file__).parent
 PUBLIC = {
 	("api.py", "login"),  # sign-in step, refuses client logins after the password check
 	("api.py", "login_with_challenge"),  # same
-	("api.py", "get_allowed_modules"),  # mobile app start-up, no sign-in yet; three on/off flags only
+	("api.py", "get_allowed_modules"),  # mobile app start-up, no sign-in yet; on/off flags only
 	("meeting_sync/teams/webhook.py", "callrecords"),  # Microsoft Graph, checks its own secret
 	("meeting_sync/teams/webhook.py", "transcripts"),
 	("meeting_sync/teams/webhook.py", "lifecycle"),

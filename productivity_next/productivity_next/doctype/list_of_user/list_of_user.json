@@ -12,6 +12,7 @@
   "employee_name",
   "fincall",
   "application_usage",
+  "call_recording",
   "sales_person",
   "disable_stop_button",
   "send_productivity_report",
@@ -88,12 +89,20 @@
    "fieldtype": "Select",
    "label": "Status",
    "options": "Active\nInactive"
+  },
+  {
+   "default": "0",
+   "description": "FinCall records this user's calls and sends the recordings to ERP",
+   "fieldname": "call_recording",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Call Recording"
   }
  ],
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-24 18:30:00.000000",
+ "modified": "2026-12-30 19:30:00.000000",
  "modified_by": "Administrator",
  "module": "Productivity Next",
  "name": "List of User",

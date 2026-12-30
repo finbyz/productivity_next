@@ -6,6 +6,8 @@ Employee always comes first (a call with a colleague), and any other party comes
 
 import frappe
 
+from productivity_next.employee_numbers import last_digits
+
 PARTIES = ("Customer", "Lead")
 
 
@@ -37,3 +39,16 @@ def pick_party_link(links):
 	if links:
 		return links[0].link_doctype, links[0].link_name
 	return None, None
+
+
+def job_applicant_for_number(number):
+	"""Latest Job Applicant with this number in either phone field, compared on the last 10 digits."""
+	digits = last_digits(number)
+	fields = [f for f in ("mobile_number", "phone_number") if digits and frappe.db.has_column("Job Applicant", f)]
+	if not fields:
+		return None
+	match = " or ".join(f"right(regexp_replace({field}, '[^0-9]', ''), 10) = %(digits)s" for field in fields)
+	rows = frappe.db.sql(
+		f"select name from `tabJob Applicant` where {match} order by creation desc limit 1", {"digits": digits}
+	)
+	return rows[0][0] if rows else None

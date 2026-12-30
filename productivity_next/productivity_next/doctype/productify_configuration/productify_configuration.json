@@ -7,6 +7,7 @@
  "field_order": [
   "keep_screenshots_for_days",
   "keep_application_logs_for_days",
+  "keep_call_recordings_for_days",
   "active_hours_per_day",
   "active_hours_on_saturday",
   "stop_duration_for_meetings",
@@ -178,12 +179,19 @@
    "label": "Nudge Messages",
    "depends_on": "friendly_nudges",
    "description": "Own wording when no task is running, one message per line. {name} is the first name. Empty: the built-in messages."
+  },
+  {
+   "default": "30",
+   "description": "Specify the number of days after which call recordings sent by FinCall will be automatically deleted. The call itself stays. If not specified default is 30 days.",
+   "fieldname": "keep_call_recordings_for_days",
+   "fieldtype": "Data",
+   "label": "Keep Call Recordings For Days"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 16:30:00.000000",
+ "modified": "2026-12-30 19:30:00.000000",
  "modified_by": "Administrator",
  "module": "Productivity Next",
  "name": "Productify Configuration",

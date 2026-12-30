@@ -32,7 +32,8 @@ from pypika.terms import Case
 import pytz
 from redis.exceptions import LockError, RedisError
 import requests
-from productivity_next.call_link import party_order_sql
+from productivity_next.call_link import job_applicant_for_number, party_order_sql
+from productivity_next.call_recordings import recording_flags
 from werkzeug import Response
 
 from productivity_next.utils.auth import get_bearer_token, update_expiry_time
@@ -879,12 +880,8 @@ def create_fincall(
     phone_values = {"customer_no": customer_no, "customer_no_suffix": "%" + suffix}
     contact_details = frappe.db.sql(contact_query, phone_values, as_dict=True)
     if contact_details == []:
-        contact_details = frappe.db.sql("""select name as link_name, 'Job Applicant' as link_doctype from `tabJob Applicant`
-                                        WHERE 
-                                            LENGTH(mobile_number) >= 10 
-                                            AND (mobile_number = %(customer_no)s 
-                                            OR mobile_number LIKE %(customer_no_suffix)s 
-                                            OR %(customer_no)s LIKE CONCAT("%%", mobile_number))""", phone_values, as_dict=True)
+        applicant = job_applicant_for_number(customer_no)
+        contact_details = [{"link_name": applicant, "link_doctype": "Job Applicant"}] if applicant else []
     if (
         contact_details
         and contact_details[0].get("link_doctype", "")
@@ -1353,7 +1350,7 @@ def get_profile_photo(**kwargs):
         }
 
 # The mobile app calls this at start-up without its sign-in: drop allow_guest and guest_ok once it is
-# fixed. It returns only which three modules (calls, application usage, sales) are on.
+# fixed. It returns only which modules (calls, application usage, sales, call recording) are on.
 @frappe.whitelist(allow_guest=True)
 def get_allowed_modules(employee=None):
     validate_sql_args(employee=employee)
@@ -1361,10 +1358,11 @@ def get_allowed_modules(employee=None):
     if not employee:
         return []
     modules = {}
-    data = frappe.get_value("List of User", filters = {"employee": employee}, fieldname = ["fincall", "application_usage", "sales_person"]) or (0, 0, 0)
+    data = frappe.get_value("List of User", filters = {"employee": employee}, fieldname = ["fincall", "application_usage", "sales_person", "call_recording"]) or (0, 0, 0, 0)
     modules["fincall"] = data[0]
     modules["application_usage"] = data[1]
     modules["sales_person"] = data[2]
+    modules.update(recording_flags(data[3]))
     return modules
 
 

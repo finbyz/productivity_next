@@ -175,6 +175,7 @@ scheduler_events = {
             "productivity_next.schedule.delete_screenshots",
             "productivity_next.schedule.delete_application_logs",
             "productivity_next.software_log.delete_old_sessions",
+            "productivity_next.call_recordings.delete_call_recordings",
             "productivity_next.schedule.create_auto_email_report",
             "productivity_next.schedule.create_auto_email_report_weekly",
         ],
