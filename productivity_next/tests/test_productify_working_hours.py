@@ -204,8 +204,8 @@ class TestActivitySummaryScope(TestCase):
                 patch.object(report, "validate_sql_args"), \
                 patch.object(report, "visible_employees", return_value=visible), \
                 patch.object(access, "visible_employees", return_value=visible), \
-                patch.object(access, "check_employee_access",
-                             refuse if visible and employee and employee not in visible else Mock()), \
+                patch.object(access, "employee_of", side_effect=lambda value: value), \
+                patch.object(access, "note_refusal", refuse), \
                 patch.object(report, "get_employees", return_value=people), \
                 patch.object(report, "calculate_total_working_hours", return_value=8), \
                 patch("builtins.print"):
