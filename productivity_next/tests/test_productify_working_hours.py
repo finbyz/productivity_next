@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 import frappe
 
-from productivity_next import api
+from productivity_next import access, api
 from productivity_next.productivity_next.report.productify_activity_summary import (
     productify_activity_summary as report,
 )
@@ -184,3 +184,48 @@ class TestActivitySummaryLeave(TestCase):
                     ))
                 self.assertEqual([row["leave"] for row in rows], expected)
                 self.assertEqual([total["leave"] for total in totals], expected)
+
+
+class TestActivitySummaryScope(TestCase):
+    """Without an employee filter the report shows the people the user may see."""
+
+    def run_report(self, visible, employee=None):
+        queries = []
+
+        def query(sql, values=None, as_dict=False):
+            queries.append((sql, values))
+            return []
+
+        people = [dict(name="EMP-001"), dict(name="EMP-002"), dict(name="EMP-003")]
+        db = SimpleNamespace(sql=Mock(side_effect=query), get_single_value=Mock(return_value=8))
+        refuse = Mock(side_effect=frappe.PermissionError)
+        with patch.object(report.frappe, "db", db, create=True), \
+                patch.object(report, "staff_only"), \
+                patch.object(report, "validate_sql_args"), \
+                patch.object(report, "visible_employees", return_value=visible), \
+                patch.object(access, "visible_employees", return_value=visible), \
+                patch.object(access, "check_employee_access",
+                             refuse if visible and employee and employee not in visible else Mock()), \
+                patch.object(report, "get_employees", return_value=people), \
+                patch.object(report, "calculate_total_working_hours", return_value=8), \
+                patch("builtins.print"):
+            result = report.user_analysis_data("2026-10-05", "2026-10-05", {"employee": employee})
+        return result, queries
+
+    def test_user_gets_own_team_only(self):
+        result, queries = self.run_report({"EMP-001", "EMP-002"})
+        self.assertEqual(set(result["productivity_score"]), {"EMP-001", "EMP-002"})
+        self.assertTrue(queries)
+        for sql, values in queries:
+            self.assertIn("%(visible_employees)s", sql)
+            self.assertEqual(values["visible_employees"], ("EMP-001", "EMP-002"))
+
+    def test_manager_gets_everyone(self):
+        result, queries = self.run_report(None)
+        self.assertEqual(set(result["productivity_score"]), {"EMP-001", "EMP-002", "EMP-003"})
+        for sql, _values in queries:
+            self.assertNotIn("visible_employees", sql)
+
+    def test_employee_outside_the_team_is_refused(self):
+        with self.assertRaises(frappe.PermissionError):
+            self.run_report({"EMP-001"}, employee="EMP-003")

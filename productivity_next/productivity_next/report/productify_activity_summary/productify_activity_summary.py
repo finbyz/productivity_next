@@ -6,7 +6,7 @@ from frappe.utils import getdate
 from productivity_next.api import calculate_total_working_hours
 from productivity_next.access import sql_values, validate_sql_args
 from productivity_next.activity_time import activity_breakdown
-from productivity_next.access import check_employee_access, staff_only
+from productivity_next.access import employee_condition as employee_scope, staff_only, visible_employees
 def execute(filters=None):
     columns = get_columns()
     all_data = get_data(filters)
@@ -388,15 +388,12 @@ def user_analysis_data(start_date=None, end_date=None, filters=None):
     staff_only()
     validate_sql_args(start_date=start_date, end_date=end_date)
     filters = (frappe.parse_json(filters) if isinstance(filters, str) else filters) or {}
-    # no employee = everyone's hours
-    check_employee_access(filters.get("employee") or "*", enforce=True)
     validate_sql_args(employee=filters.get("employee"))
     values = sql_values(filters.get("employee"), start_date, end_date)
-    employee_condition = ""
-    meeting_employee_condition = ""
-    if filters.get("employee"):
-        employee_condition = "AND employee = %(employee)s"
-        meeting_employee_condition = "AND mcr.employee = %(employee)s"
+    # the asked employee (refused outside the team), else everyone the user may see
+    scope = employee_scope("employee", filters.get("employee"), values)
+    employee_condition = f"AND {scope}" if scope else ""
+    meeting_employee_condition = f"AND mcr.{scope}" if scope else ""
     list_data = []
     meeting_total_data = frappe.db.sql(f"""
         SELECT m.meeting_from as start_time, m.meeting_to as end_time, mcr.employee
@@ -631,6 +628,9 @@ def user_analysis_data(start_date=None, end_date=None, filters=None):
     hours_per_weekday = float(weekday_hours) if weekday_hours else 7.5
     hours_on_saturday = float(saturday_hours) if saturday_hours else 2.5
     employees = get_employees()
+    visible = visible_employees()
+    if visible is not None:
+        employees = [employee for employee in employees if employee["name"] in visible]
     for employee in employees:
         score = calculate_total_working_hours(employee['name'],start_date, end_date, hours_per_weekday, hours_on_saturday)
         productivity_score[employee['name']] = score
