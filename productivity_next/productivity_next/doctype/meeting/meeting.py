@@ -164,7 +164,7 @@ class Meeting(Document):
 		subject = f"Meeting by {self.meeting_arranged_by} for {project_name or ''} with {company_reps} and {party_reps}"
 
 		# Create Task
-		if not self.task:
+		if not self.task and makes_task(self):
 			task = frappe.new_doc("Task")
 			task.subject = self.subject
 			task.description = subject
@@ -225,6 +225,13 @@ def creates_events():
 def overlap_allowed():
 	"""An app can let people be in two meetings at once: meeting_allow_overlap = 1 in its hooks."""
 	return any(cint(value) for value in frappe.get_hooks("meeting_allow_overlap"))
+
+
+def makes_task(meeting):
+	"""A submitted Meeting without a Task gets a completed one. An app can switch that off with the hook
+	meeting_task_on_submit: a method that takes the Meeting and returns False. The time of such a
+	meeting counts on its project."""
+	return all(frappe.get_attr(method)(meeting) for method in frappe.get_hooks("meeting_task_on_submit"))
 
 
 def is_same_time(start, end, other_start, other_end):
